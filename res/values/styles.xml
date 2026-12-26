@@ -1,0 +1,11 @@
+<resources>
+    <style name="Swipeup" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#007B4B</item>
+        <item name="android:windowBackground">#FAFBF8</item>
+        <item name="android:statusBarColor">#FAFBF8</item>
+        <item name="android:navigationBarColor">#FAFBF8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

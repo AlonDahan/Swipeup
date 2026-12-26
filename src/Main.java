@@ -14,7 +14,9 @@ import java.util.concurrent.*;
 import static android.Manifest.permission.*;
 
 public class Main extends Activity {
-    static final int INK=0xff101114, MINT=0xff78f4cd, GRAY=0xffabaeb9, PANEL=0xff23252b;
+    static final int INK=0xff17241F, GREEN=0xff007B4B, RED=0xffCA3042, GRAY=0xff55645F;
+    static final int PAPER=0xffFAFBF8, PANEL=0xffEAF0EA;
+    static final String TIP="Swipe to decide   ·   Tap or hold to preview";
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
     LinearLayout page;
@@ -26,7 +28,9 @@ public class Main extends Activity {
     volatile Library current;
     String month;
     boolean busy, moving;
-    float start;
+    GestureDetector gestures;
+    boolean dragging, previewing;
+    ProgressBar progress;
     int version;
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int color,int radius){
@@ -61,7 +65,7 @@ public class Main extends Activity {
         Reminder.schedule(this);
         page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(INK);
+        page.setBackgroundColor(PAPER);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         page.setOnApplyWindowInsetsListener((v,i)->{
             int p=dp(14);
@@ -76,33 +80,57 @@ public class Main extends Activity {
             setContentView(scroll);
         }else setContentView(page);
         LinearLayout top=row();
-        add(top,"Swipeup",24,MINT,0,44,null).setGravity(Gravity.CENTER_VERTICAL);
+        add(top,"Swipeup",24,GREEN,0,44,null).setGravity(Gravity.CENTER_VERTICAL);
         add(top,"Access",14,GRAY,0,44,v->access());
         add(top,"Reminder",14,GRAY,0,44,v->reminder());
-        title=add(page,"Library",19,Color.WHITE,PANEL,46,v->choose());
+        title=add(page,"Library",19,INK,Color.WHITE,46,v->choose());
         counts=add(page,"Reading library…",13,GRAY,0,24,null);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
+        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(5));
+        bar.setMargins(dp(5),0,dp(5),dp(12));
+        page.addView(progress,bar);
         card=new FrameLayout(this);
-        card.setBackground(shape(0xff1a1c21,24));
+        card.setBackground(shape(Color.WHITE,24));
         card.setClipToOutline(true);
+        card.setElevation(dp(3));
         page.addView(card,new LinearLayout.LayoutParams(-1,0,1));
         photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         card.addView(photo,-1,-1);
         label=new TextView(this);
         label.setGravity(Gravity.CENTER);
-        label.setTextColor(Color.WHITE);
-        label.setTextSize(17);
-        label.setBackgroundColor(0xb0101114);
+        label.setTextColor(INK);
+        label.setTextSize(14);
+        label.setBackgroundColor(0xebffffff);
         card.addView(label,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-        label.setPadding(12,20,12,20);
+        label.setPadding(dp(10),dp(10),dp(10),dp(10));
+        gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onSingleTapUp(MotionEvent e){return card.performClick();}
+            @Override public void onLongPress(MotionEvent e){card.performLongClick();}
+            @Override public boolean onScroll(MotionEvent down,MotionEvent now,float dx,float dy){
+                if(down==null||previewing||now.getPointerCount()!=1)return false;
+                float shift=now.getRawX()-down.getRawX();
+                if(!dragging && Math.abs(shift)<Math.abs(now.getRawY()-down.getRawY()))return false;
+                dragging=true;
+                card.getParent().requestDisallowInterceptTouchEvent(true);
+                card.setTranslationX(shift);
+                card.setRotation(12*shift/card.getWidth());
+                status.setTextColor(shift>0?GREEN:RED);
+                status.setText(shift>0?"Approve →":"← Skip");
+                return true;
+            }
+        });
+        card.setOnLongClickListener(v->{preview();return true;});
         card.setOnTouchListener((v,e)->touch(e));
         card.setOnClickListener(v->preview());
         status=add(page,"",13,GRAY,0,28,null);
         LinearLayout actions=row();
-        skip=add(actions,"←  Skip",16,0xffffaca6,PANEL,52,v->decide(1));
-        undo=add(actions,"↶  Undo",15,Color.WHITE,PANEL,52,v->undo());
-        approve=add(actions,"Approve →",15,INK,MINT,52,v->decide(2));
-        copy=add(page,"Copy approved",16,MINT,PANEL,50,v->confirm());
+        skip=add(actions,"←  Skip",16,Color.WHITE,RED,52,v->decide(1));
+        undo=add(actions,"↶  Undo",15,INK,PANEL,52,v->undo());
+        approve=add(actions,"Approve →",15,Color.WHITE,GREEN,52,v->decide(2));
+        copy=add(page,"Copy approved",16,GREEN,0xffDCF6E8,50,v->confirm());
         if(!prefs.contains("asked")){
             prefs.edit().putBoolean("asked",true).apply();
             access();
@@ -134,6 +162,7 @@ public class Main extends Activity {
     }
     protected void onResume(){
         super.onResume();
+        previewing=false;
         if(busy)return;
         int token=++version;
         io.execute(()->{
@@ -159,6 +188,8 @@ public class Main extends Activity {
     }
     void render(){
         moving=false;
+        dragging=false;
+        status.setTextColor(GRAY);
         card.animate().cancel();
         card.setTranslationX(0);card.setRotation(0);
         card.setAlpha(1);
@@ -178,6 +209,8 @@ public class Main extends Activity {
         if(total>0)prefs.edit().putString("month",month).apply();
         title.setText(total==0?"Library":pretty(month)+"   ▾");
         counts.setText(total==0?"No accessible media":(total-left)+" of "+total+" reviewed    ·    "+left+" left");
+        progress.setMax(Math.max(1,total));
+        progress.setProgress(total-left);
         copy.setText("Copy approved   ·   "+pending.size());
         copy.setEnabled(!pending.isEmpty());
         undo.setAlpha(prefs.contains("last")?1f:.4f);
@@ -191,7 +224,7 @@ public class Main extends Activity {
         }
         Library item=current;
         label.setText((item.video?"▶   Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm").format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault())));
-        status.setText("Swipe to decide   ·   Tap to preview");
+        status.setText(TIP);
         io.execute(()->{
             if(item!=current)return;
             try{
@@ -205,24 +238,30 @@ public class Main extends Activity {
         });
     }
     void preview(){
-        if(current==null||busy||moving)return;
-        try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(current.uri,current.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
-        catch(Exception e){status.setText("No viewer available");}
+        if(current==null||busy||moving||previewing||dragging)return;
+        previewing=true;
+        startActivity(new Intent(this,Preview.class).setData(current.uri).putExtra("video",current.video));
     }
     boolean touch(MotionEvent e){
         if(current==null||busy||moving)return true;
-        float dx=e.getRawX()-start;
-        switch(e.getActionMasked()){
-            case 0:card.animate().cancel();start=e.getRawX();break;
-            case 2:
-                card.setTranslationX(dx);card.setRotation(12*dx/card.getWidth());
-                status.setText(dx>0?"Approve →":"← Skip");break;
-            case 1:
-                if(Math.abs(dx)>card.getWidth()*.24f){decide(dx>0?2:1);break;}
-                if(Math.abs(dx)<dp(8))card.performClick();
-            case 3:
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            dragging=false;
+            card.animate().cancel();
+            card.setTranslationX(0);
+            card.setRotation(0);
+        }
+        gestures.onTouchEvent(e);
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            float offset=card.getTranslationX();
+            if(!previewing&&dragging&&action==MotionEvent.ACTION_UP&&Math.abs(offset)>card.getWidth()*.24f){
+                decide(offset>0?2:1);
+            }else{
                 card.animate().translationX(0).rotation(0).setDuration(170);
-                status.setText("Swipe to decide   ·   Tap to preview");
+                status.setTextColor(GRAY);
+                status.setText(TIP);
+            }
+            dragging=false;
         }
         return true;
     }
@@ -245,8 +284,11 @@ public class Main extends Activity {
     }
     void confirm(){
         if(busy||moving||pending.isEmpty())return;
+        long bytes=0;
+        for(Library item:pending)bytes+=item.bytes;
+        String size=android.text.format.Formatter.formatFileSize(this,bytes);
         new AlertDialog.Builder(this).setTitle("Copy "+pending.size()+" approved items?")
-            .setMessage("All months • Originals stay in place. Copies use extra storage.\n\nEnable Swipeup under Google Photos → Backup → Back up device folders. Camera backup may also upload skipped items. For strict selection keep automatic backup off and manually back up the Swipeup copies in Photos.\n\nKeep Swipeup open until copying finishes.")
+            .setMessage("Across all months, copies may use up to "+size+" of extra storage. Originals stay in place.\n\nEnable Swipeup under Google Photos → Backup → Back up device folders. Camera backup may also upload skipped items. For strict selection keep automatic backup off and manually back up the Swipeup copies in Photos.\n\nKeep Swipeup open until copying finishes.")
             .setNegativeButton("Cancel",null).setPositiveButton("Copy", (d,i)->export()).show();
     }
     void export(){

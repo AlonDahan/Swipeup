@@ -12,7 +12,7 @@ import static android.provider.MediaStore.MediaColumns.*;
 class Library {
     Uri uri;
     String key, mime, month;
-    long date;
+    long date, bytes;
     boolean video;
     static List<Library> scan(Context c) {
         List<Library> items = new ArrayList<>();
@@ -29,6 +29,7 @@ class Library {
                     x.video = v;
                     x.mime = rows.getString(1);
                     x.date = rows.getLong(2);
+                    x.bytes = rows.getLong(5);
                     if (x.date <= 0) x.date = rows.getLong(3)*1000;
                     x.month = YearMonth.from(Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault())).toString();
                     x.key = x.uri+"-"+rows.getLong(4)+"-"+rows.getLong(5);

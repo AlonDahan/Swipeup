@@ -24,13 +24,9 @@ public class ReviewTest {
             check(Review.priority(true,0)>Review.priority(false,decision));
             if(decision!=0)check(Review.priority(false,decision)>Review.priority(false,0));
         }
-        for(boolean enabled:new boolean[]{false,true}){
-            check(!Review.visible(false,true,false,false,enabled));
-            check(!Review.visible(false,true,true,false,enabled));
-            check(!Review.visible(true,true,true,false,enabled));
-            check(Review.visible(true,true,false,false,enabled)==enabled);
-            check(Review.visible(true,false,false,true,enabled));
-            check(!Review.visible(false,false,false,true,enabled));
+        for(int flags=0;flags<16;flags++){
+            boolean eligible=Review.canOfferCleanup((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0);
+            check(eligible==(flags==13));
         }
         System.out.println(checks+" review checks passed");
     }

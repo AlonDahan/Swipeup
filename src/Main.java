@@ -223,27 +223,14 @@ public class Main extends Activity {
                 }
             }).show();
     }
-    boolean includeBackupPhotos(){return prefs.getBoolean(Review.INCLUDE_BACKUP,false);}
-    void setBackupPhotos(boolean include){
-        SharedPreferences.Editor editor=prefs.edit().putBoolean(Review.INCLUDE_BACKUP,include);
-        if(!include){
-            // Re-enabling must never silently restore marks from a previous session.
-            for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
-                if(entry.getKey().startsWith(Review.key("folder:",true)) && Integer.valueOf(Review.LEFT).equals(entry.getValue()))
-                    editor.remove(entry.getKey());
-            }
-            if(prefs.getString(Review.last(true),"").startsWith("folder:"))editor.remove(Review.last(true));
-        }
-        editor.apply();
-        rebuild();
-    }
-    void backupPhotoSetting(){
-        boolean enabled=includeBackupPhotos();
-        new AlertDialog.Builder(this).setTitle("Swipeup folder photos")
-            .setMessage(enabled?"Turn off to protect photos in the Swipeup folder and clear their deletion marks."
-                :"Show photos in the Swipeup folder in Organize and allow marking them for deletion. A moved photo may be your only copy. Check Google Photos first. Nothing is deleted automatically.")
+    boolean cleanupEnabled(){return prefs.getBoolean(Review.CLEANUP,false);}
+    void cleanupSetting(){
+        boolean enabled=cleanupEnabled();
+        new AlertDialog.Builder(this).setTitle("Delete originals after Copy")
+            .setMessage("After copying photos, Swipeup verifies the local copies and asks once per batch whether to delete the originals. Videos, skipped files and existing duplicates are never included. Google Photos uploads are not verified.")
             .setNegativeButton("Cancel",null)
-            .setPositiveButton(enabled?"Turn off":"Turn on",(dialog,i)->setBackupPhotos(!enabled)).show();
+            .setPositiveButton(enabled?"Turn off":"Turn on",(dialog,i)->
+                prefs.edit().putBoolean(Review.CLEANUP,!enabled).apply()).show();
     }
     void settings(){
         if(busy||moving||dragging)return;
@@ -251,12 +238,12 @@ public class Main extends Activity {
         new AlertDialog.Builder(this).setTitle("Settings")
             .setItems(new String[]{"Media access","Monthly reminder","Sync device folders",
                 "Media management · "+state,
-                "Delete Swipeup folder photos · "+(includeBackupPhotos()?"On":"Off")},(dialog,i)->{
+                "Delete originals after Copy · "+(cleanupEnabled()?"On":"Off")},(dialog,i)->{
                 if(i==0)access();
                 else if(i==1)reminder();
                 else if(i==2)refresh();
                 else if(i==3)manageMedia();
-                else backupPhotoSetting();
+                else cleanupSetting();
             }).show();
     }
     void styleTabs(){
@@ -324,9 +311,8 @@ public class Main extends Activity {
     }
     void rebuild(){
         months.clear();
-        boolean enabled=includeBackupPhotos();
         for(Library x:all){
-            if(!Review.visible(organize,x.inFolder,x.video,x.duplicate,enabled))continue;
+            if(!organize&&x.duplicate)continue;
             months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
         }
         if(!months.containsKey(month))month=months.isEmpty()?"":months.keySet().iterator().next();
@@ -389,7 +375,6 @@ public class Main extends Activity {
             status.setText(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
-        label.setTextColor(current.inFolder?RED:INK);
         label.setText(description(current));
         status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
         load(current,photo);
@@ -399,7 +384,7 @@ public class Main extends Activity {
         }
     }
     String description(Library item){
-        return (item.inFolder?"Swipeup folder":item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
+        return (item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
             .format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()));
     }
     void load(Library item,ImageView view){
@@ -482,7 +467,7 @@ public class Main extends Activity {
         String size=android.text.format.Formatter.formatFileSize(this,bytes);
         new AlertDialog.Builder(this).setTitle("Back up "+items.size()+(items.size()==1?" item?":" items?"))
             .setMessage(scope+" · Swipeup folder\n\nCopy keeps originals in place and uses up to "+size+
-                " more space.\n\nMove changes the folder and keeps one local file in your gallery.\n\nEnable the Swipeup folder in Google Photos. Camera backup may also upload skipped items.")
+                " more space."+(cleanupEnabled()?" You can delete the original photos after verification.":"")+"\n\nMove changes the folder and keeps one local file in your gallery.\n\nEnable the Swipeup folder in Google Photos. Camera backup may also upload skipped items.")
             .setNegativeButton("Cancel",null)
             .setNeutralButton("Copy",(d,i)->start(Batch.Action.COPY,items))
             .setPositiveButton("Move",(d,i)->start(Batch.Action.MOVE,items)).show();
@@ -515,7 +500,6 @@ public class Main extends Activity {
                 CheckBox box=(CheckBox)line.getChildAt(1);
                 box.setOnCheckedChangeListener(null);
                 box.setChecked(selected.contains(item));
-                box.setTextColor(item.inFolder?RED:INK);
                 box.setText(description(item)+"\n"+item.name);
                 box.setOnCheckedChangeListener((v,checked)->{
                     if(checked)selected.add(item);else selected.remove(item);
@@ -540,11 +524,8 @@ public class Main extends Activity {
         warning.setTextSize(14);
         warning.setTextColor(INK);
         warning.setPadding(dp(16),dp(8),dp(16),dp(8));
-        boolean folder=false;
-        for(Library x:items)if(x.inFolder)folder=true;
         warning.setText(scope+" · Uncheck to keep. "+
-            (Library.MODERN?"Selected files go to Android Trash.":"Permanent deletion on Android 10. This cannot be undone.")+
-            (folder?" Swipeup folder photos may be your only copy. Check Google Photos first.":""));
+            (Library.MODERN?"Selected files go to Android Trash.":"Permanent deletion on Android 10. This cannot be undone."));
         body.addView(warning,-1,-2);
         body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout buttons=new LinearLayout(this);

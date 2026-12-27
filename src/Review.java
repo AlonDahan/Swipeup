@@ -3,10 +3,9 @@ package app.swipeup;
 /** Persisted backup values are compatible with the original Swipeup builds. */
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
-    static final String INCLUDE_BACKUP="allowBackupPhotoDeletion";
-    static boolean visible(boolean organize,boolean folder,boolean video,boolean duplicate,boolean enabled){
-        if(folder)return organize && enabled && !video;
-        return organize || !duplicate;
+    static final String CLEANUP="deleteOriginalsAfterCopy";
+    static boolean canOfferCleanup(boolean enabled,boolean video,boolean copied,boolean verified){
+        return enabled && !video && copied && verified;
     }
     static String key(String id, boolean organize) { return organize ? "organize:"+id : id; }
     static String last(boolean organize) { return key("last",organize); }

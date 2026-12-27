@@ -29,7 +29,9 @@ Swipe right to keep, left to mark for deletion. **Review deletion** shows thumbn
 
 Android 11+ moves selected files to system Trash. On Android 10, removal is permanent and Android may prompt for each file. On Android 12 or newer, open **Settings → Media management → Open settings** and grant special access once to reduce repeated system prompts. The same screen lets you turn it off. The operating system can still require confirmation. Swipeup always requires a final tap in the review screen.
 
-**Settings → Delete Swipeup folder photos** is off by default. Enabling it includes photos in the Swipeup destination folders in Organize, labeled in red. It never adds them to Backup or selects them for deletion automatically. Turning it off clears deletion marks for these photos. Videos inside those folders stay protected. A moved photo may be the only copy. Check Google Photos before removing anything, since a local folder cannot confirm cloud backup.
+## Optional cleanup after Copy
+
+**Settings → Delete originals after Copy** is off by default. Turn it on to review one cleanup prompt per batch of newly copied photos. The app checks the saved bytes before offering removal and rechecks both files after confirmation. **Keep originals** or dismissing the dialog leaves the originals in place. Android 11+ uses Trash. Android 10 deletion is permanent. No videos, existing duplicates, skipped items, failed copies or Move operations are included. The Swipeup folders themselves are excluded from Organize. Local verification does not confirm an upload to Google Photos.
 
 ## Device sync
 

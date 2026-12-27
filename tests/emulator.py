@@ -25,7 +25,7 @@ def find(phrase, tap=False):
             nodes = screen()
         except ET.ParseError:
             continue
-        for text, bounds in nodes:
+        for text, bounds in sorted(nodes,key=lambda pair:pair[0].casefold()!=phrase.casefold()):
             if phrase.casefold() in text.casefold():
                 print("Found", text,flush=True)
                 if tap:

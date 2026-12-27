@@ -21,7 +21,7 @@ public class Main extends Activity {
     SharedPreferences prefs;
     LinearLayout page;
     FrameLayout card, deck, below;
-    ImageView behind;
+    ImageView behind, original;
     TextView nextLabel, backup, organizeTab;
     volatile Library next;
     boolean organize, resumed;
@@ -141,6 +141,17 @@ public class Main extends Activity {
         label.setBackgroundColor(0xebffffff);
         card.addView(label,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         label.setPadding(dp(10),dp(10),dp(10),dp(10));
+        // A small copy of the current thumbnail stays visible while the next one fills the deck.
+        original=new ImageView(this);
+        original.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        original.setBackground(shape(Color.WHITE,12));
+        original.setClipToOutline(true);
+        original.setElevation(dp(6));
+        original.setPadding(dp(3),dp(3),dp(3),dp(3));
+        original.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams inset=new FrameLayout.LayoutParams(dp(90),dp(106),Gravity.TOP|Gravity.END);
+        inset.setMargins(dp(10),dp(10),dp(10),dp(10));
+        deck.addView(original,inset);
         gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(MotionEvent e){return true;}
             @Override public boolean onSingleTapUp(MotionEvent e){return deck.performClick();}
@@ -155,6 +166,13 @@ public class Main extends Activity {
                 card.setTranslationX(shift);
                 card.setRotation(8*shift/deck.getWidth());
                 card.setAlpha(next==null?1:1-fraction);
+                if(next!=null && photo.getDrawable() instanceof BitmapDrawable){
+                    if(original.getVisibility()!=View.VISIBLE){
+                        original.setImageBitmap(((BitmapDrawable)photo.getDrawable()).getBitmap());
+                        original.setVisibility(View.VISIBLE);
+                    }
+                    original.setAlpha(fraction);
+                }
                 boolean commit=Review.release(shift,deck.getWidth(),true)!=Review.NEW;
                 status.setTextColor(commit?(shift>0?GREEN:RED):GRAY);
                 status.setText(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
@@ -287,7 +305,7 @@ public class Main extends Activity {
     String pretty(String m){return YearMonth.parse(m).format(DateTimeFormatter.ofPattern("MMMM yyyy"));}
     void choose(){
         if(busy||moving||dragging)return;
-        if(months.isEmpty()){access();return;}
+        if(months.isEmpty()){if(all.isEmpty())access();else refresh();return;}
         String[] keys=months.keySet().toArray(new String[0]),names=new String[keys.length];
         for(int i=0;i<keys.length;i++)names[i]=pretty(keys[i])+"   ·   "+remaining(months.get(keys[i]))+" left";
         new AlertDialog.Builder(this).setTitle("Choose month").setItems(names,(d,i)->{
@@ -331,11 +349,13 @@ public class Main extends Activity {
         skip.setAlpha(current==null?.4f:1f);
         approve.setAlpha(skip.getAlpha());
         photo.setImageDrawable(null);
+        original.setVisibility(View.INVISIBLE);
+        original.setImageDrawable(null);
         behind.setImageDrawable(null);
         below.setVisibility(next==null?View.INVISIBLE:View.VISIBLE);
         if(current==null){
             label.setText(total>0?"Month complete  ✓":all.isEmpty()?"Tap to choose media":"All caught up  ✓");
-            status.setText(total>0?"Choose another month above":"Check media access in Settings");
+            status.setText(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
         label.setText(description(current));
@@ -386,6 +406,7 @@ public class Main extends Activity {
         }
         gestures.onTouchEvent(e);
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            original.setVisibility(View.INVISIBLE);
             int choice=Review.release(e.getRawX()-downX,deck.getWidth(),
                 !previewing&&dragging&&action==MotionEvent.ACTION_UP);
             dragging=false;

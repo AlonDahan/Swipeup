@@ -3,11 +3,19 @@ set -eu
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 image="system-images;android-34;default;x86_64"
 sdkmanager "emulator" "platform-tools" "$image" > build/sdk.log || { tail build/sdk.log; exit 1; }
-echo no | avdmanager create avd --name smoke --package "$image"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd --name smoke --package "$image" --path "$ANDROID_AVD_HOME/smoke.avd"
+test -f "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+emulator -list-avds | grep -x smoke
 sudo chmod 666 /dev/kvm
 emulator -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader_indirect -no-boot-anim > build/emulator.log 2>&1 &
 trap 'tail -20 build/emulator.log; adb -e emu kill || true' EXIT
-timeout 200 adb -e wait-for-device
+sleep 3
+kill -0 $!
+timeout 90 adb -e wait-for-device
 for i in {1..90}; do
   if [[ "$(adb -e shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
   sleep 2

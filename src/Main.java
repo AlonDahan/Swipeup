@@ -20,7 +20,24 @@ public class Main extends Activity {
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
     LinearLayout page;
-    FrameLayout card;
+    FrameLayout card, deck, below;
+    ImageView behind;
+    TextView nextLabel, backup, organizeTab;
+    volatile Library next;
+    boolean organize, resumed;
+    Batch batch;
+    float downX;
+    final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<>(3);
+    final Handler handler=new Handler(Looper.getMainLooper());
+    final Runnable sync=()->{
+        if(resumed && !this.busy && !this.moving && !this.dragging && !this.previewing && hasWindowFocus())refresh();
+    };
+    final android.database.ContentObserver observer=new android.database.ContentObserver(handler){
+        @Override public void onChange(boolean selfChange){
+            handler.removeCallbacks(sync);
+            handler.postDelayed(sync,1000);
+        }
+    };
     ImageView photo;
     TextView label, title, counts, status, undo, copy, skip, approve;
     List<Library> all=new ArrayList<>(), pending=new ArrayList<>();
@@ -61,7 +78,8 @@ public class Main extends Activity {
     public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("review",0);
-        month=prefs.getString("month","");
+        organize=prefs.getBoolean("organize",false);
+        month=prefs.getString(Review.key("month",organize),"");
         Reminder.schedule(this);
         page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -73,16 +91,19 @@ public class Main extends Activity {
                 p+i.getSystemWindowInsetRight(),p+i.getSystemWindowInsetBottom());
             return i;
         });
-        if(getResources().getConfiguration().screenHeightDp<470){
+        if(getResources().getConfiguration().screenHeightDp<550){
             ScrollView scroll=new ScrollView(this);
             scroll.addView(page);
-            page.setMinimumHeight(dp(600));
+            page.setMinimumHeight(dp(680));
             setContentView(scroll);
         }else setContentView(page);
         LinearLayout top=row();
         add(top,"Swipeup",24,GREEN,0,44,null).setGravity(Gravity.CENTER_VERTICAL);
-        add(top,"Access",14,GRAY,0,44,v->access());
-        add(top,"Reminder",14,GRAY,0,44,v->reminder());
+        add(top,"Settings",14,GRAY,0,44,v->settings()).setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        LinearLayout modes=row();
+        backup=add(modes,"Backup",16,INK,PANEL,44,v->switchMode(false));
+        organizeTab=add(modes,"Organize",16,INK,PANEL,44,v->switchMode(true));
+        styleTabs();
         title=add(page,"Library",19,INK,Color.WHITE,46,v->choose());
         counts=add(page,"Reading library…",13,GRAY,0,24,null);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -90,11 +111,26 @@ public class Main extends Activity {
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(5));
         bar.setMargins(dp(5),0,dp(5),dp(12));
         page.addView(progress,bar);
+        deck=new FrameLayout(this);
+        page.addView(deck,new LinearLayout.LayoutParams(-1,0,1));
+        below=new FrameLayout(this);
+        below.setBackground(shape(Color.WHITE,24));
+        below.setClipToOutline(true);
+        deck.addView(below,-1,-1);
+        behind=new ImageView(this);
+        behind.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        below.addView(behind,-1,-1);
+        nextLabel=new TextView(this);
+        nextLabel.setGravity(Gravity.CENTER);
+        nextLabel.setTextColor(INK);
+        nextLabel.setBackgroundColor(0xebffffff);
+        nextLabel.setPadding(dp(10),dp(10),dp(10),dp(10));
+        below.addView(nextLabel,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         card=new FrameLayout(this);
         card.setBackground(shape(Color.WHITE,24));
         card.setClipToOutline(true);
         card.setElevation(dp(3));
-        page.addView(card,new LinearLayout.LayoutParams(-1,0,1));
+        deck.addView(card,-1,-1);
         photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         card.addView(photo,-1,-1);
@@ -107,30 +143,34 @@ public class Main extends Activity {
         label.setPadding(dp(10),dp(10),dp(10),dp(10));
         gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(MotionEvent e){return true;}
-            @Override public boolean onSingleTapUp(MotionEvent e){return card.performClick();}
-            @Override public void onLongPress(MotionEvent e){card.performLongClick();}
+            @Override public boolean onSingleTapUp(MotionEvent e){return deck.performClick();}
+            @Override public void onLongPress(MotionEvent e){if(!dragging)deck.performLongClick();}
             @Override public boolean onScroll(MotionEvent down,MotionEvent now,float dx,float dy){
                 if(down==null||previewing||now.getPointerCount()!=1)return false;
-                float shift=now.getRawX()-down.getRawX();
+                float shift=now.getRawX()-downX;
                 if(!dragging && Math.abs(shift)<Math.abs(now.getRawY()-down.getRawY()))return false;
                 dragging=true;
-                card.getParent().requestDisallowInterceptTouchEvent(true);
+                deck.getParent().requestDisallowInterceptTouchEvent(true);
+                float fraction=Review.reveal(shift,deck.getWidth());
                 card.setTranslationX(shift);
-                card.setRotation(12*shift/card.getWidth());
-                status.setTextColor(shift>0?GREEN:RED);
-                status.setText(shift>0?"Approve →":"← Skip");
+                card.setRotation(8*shift/deck.getWidth());
+                card.setAlpha(next==null?1:1-fraction);
+                boolean commit=Review.release(shift,deck.getWidth(),true)!=Review.NEW;
+                status.setTextColor(commit?(shift>0?GREEN:RED):GRAY);
+                status.setText(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
+                                     :"Release to cancel  ·  Drag farther to decide");
                 return true;
             }
         });
-        card.setOnLongClickListener(v->{preview();return true;});
-        card.setOnTouchListener((v,e)->touch(e));
-        card.setOnClickListener(v->preview());
+        deck.setOnLongClickListener(v->{preview();return true;});
+        deck.setOnTouchListener((v,e)->touch(e));
+        deck.setOnClickListener(v->{if(all.isEmpty()&&!busy)access();else preview();});
         status=add(page,"",13,GRAY,0,28,null);
         LinearLayout actions=row();
         skip=add(actions,"←  Skip",16,Color.WHITE,RED,52,v->decide(1));
         undo=add(actions,"↶  Undo",15,INK,PANEL,52,v->undo());
         approve=add(actions,"Approve →",15,Color.WHITE,GREEN,52,v->decide(2));
-        copy=add(page,"Copy approved",16,GREEN,0xffDCF6E8,50,v->confirm());
+        copy=add(page,"Approved",16,GREEN,0xffDCF6E8,50,v->confirm());
         if(!prefs.contains("asked")){
             prefs.edit().putBoolean("asked",true).apply();
             access();
@@ -160,28 +200,96 @@ public class Main extends Activity {
         if(!exact)b.setPositiveButton("Allow exact",(d,i)->startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+getPackageName()))));
         b.show();
     }
-    protected void onResume(){
+    void settings(){
+        if(busy||moving)return;
+        new AlertDialog.Builder(this).setTitle("Settings")
+            .setItems(new String[]{"Media access","Monthly reminder","Sync device folders"},(dialog,i)->{
+                if(i==0)access();
+                else if(i==1)reminder();
+                else refresh();
+            }).show();
+    }
+    void styleTabs(){
+        backup.setBackground(shape(organize?PANEL:GREEN,22));
+        backup.setTextColor(organize?INK:Color.WHITE);
+        organizeTab.setBackground(shape(organize?INK:PANEL,22));
+        organizeTab.setTextColor(organize?Color.WHITE:INK);
+        backup.setSelected(!organize);
+        organizeTab.setSelected(organize);
+    }
+    void switchMode(boolean mode){
+        if(busy||moving||dragging||organize==mode)return;
+        organize=mode;
+        prefs.edit().putBoolean("organize",mode).apply();
+        month=prefs.getString(Review.key("month",mode),month);
+        styleTabs();
+        rebuild();
+    }
+
+    @Override protected void onResume(){
         super.onResume();
+        resumed=true;
         previewing=false;
-        if(busy)return;
+        getContentResolver().registerContentObserver(android.net.Uri.parse("content://media"),true,observer);
+        if(batch==null)refresh();
+    }
+    @Override protected void onPause(){
+        resumed=false;
+        handler.removeCallbacks(sync);
+        getContentResolver().unregisterContentObserver(observer);
+        super.onPause();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==Batch.REQUEST&&batch!=null)batch.result(result==RESULT_OK);
+    }
+    void refresh(){
+        if(batch!=null)return;
+        busy=true;
         int token=++version;
+        status.setText("Checking device folders…");
         io.execute(()->{
-            List<Library> list=Library.scan(getApplicationContext());
-            runOnUiThread(()->{
-                if(isDestroyed()||version!=token||busy)return;
-                all=list;
-                months.clear();
-                for(Library x:list)months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
-                if(!months.isEmpty()&&!months.containsKey(month))month=list.get(0).month;
-                render();
-            });
+            try{
+                Library.Catalog library=Library.scan(getApplicationContext(),prefs);
+                runOnUiThread(()->{
+                    if(isDestroyed()||version!=token)return;
+                    busy=false;
+                    all=library.items;
+                    rebuild();
+                });
+            }catch(RuntimeException error){
+                runOnUiThread(()->{
+                    if(version!=token||isDestroyed())return;
+                    busy=false;
+                    status.setText("Sync failed · Retry in Settings");
+                });
+            }
         });
+    }
+    int decision(Library x){return prefs.getInt(Review.key(x.key,organize),0);}
+    int remaining(List<Library> entries){
+        int left=0;
+        for(Library x:entries)if(decision(x)==0)left++;
+        return left;
+    }
+    void rebuild(){
+        months.clear();
+        for(Library x:all){
+            if(!organize&&x.duplicate)continue;
+            months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
+        }
+        if(!months.containsKey(month))month=months.isEmpty()?"":months.keySet().iterator().next();
+        if(!months.isEmpty()&&remaining(months.get(month))==0){
+            for(String m:months.keySet())if(remaining(months.get(m))>0){month=m;break;}
+        }
+        render();
     }
     String pretty(String m){return YearMonth.parse(m).format(DateTimeFormatter.ofPattern("MMMM yyyy"));}
     void choose(){
-        if(busy||moving||months.isEmpty())return;
+        if(busy||moving||dragging)return;
+        if(months.isEmpty()){access();return;}
         String[] keys=months.keySet().toArray(new String[0]),names=new String[keys.length];
-        for(int i=0;i<keys.length;i++)names[i]=pretty(keys[i])+"   ·   "+months.get(keys[i]).size();
+        for(int i=0;i<keys.length;i++)names[i]=pretty(keys[i])+"   ·   "+remaining(months.get(keys[i]))+" left";
         new AlertDialog.Builder(this).setTitle("Choose month").setItems(names,(d,i)->{
             month=keys[i];render();
         }).show();
@@ -191,50 +299,75 @@ public class Main extends Activity {
         dragging=false;
         status.setTextColor(GRAY);
         card.animate().cancel();
-        card.setTranslationX(0);card.setRotation(0);
-        card.setAlpha(1);
+        card.setTranslationX(0);card.setRotation(0);card.setAlpha(1);
         pending.clear();
         current=null;
+        next=null;
         int total=0,left=0;
-        for(Library x:all){
-            int decision=prefs.getInt(x.key,0);
-            if(decision==2)pending.add(x);
+        for(List<Library> list:months.values())for(Library x:list){
+            int decision=decision(x);
+            if(decision==Review.pending(organize))pending.add(x);
             if(!month.equals(x.month))continue;
             total++;
-            if(decision==0){
+            if(decision==Review.NEW){
                 left++;
                 if(current==null)current=x;
+                else if(next==null)next=x;
             }
         }
-        if(total>0)prefs.edit().putString("month",month).apply();
+        if(total>0)prefs.edit().putString(Review.key("month",organize),month).apply();
         title.setText(total==0?"Library":pretty(month)+"   ▾");
-        counts.setText(total==0?"No accessible media":(total-left)+" of "+total+" reviewed    ·    "+left+" left");
+        counts.setText(total==0?"No items to review":(total-left)+" of "+total+" reviewed    ·    "+left+" left");
         progress.setMax(Math.max(1,total));
         progress.setProgress(total-left);
-        copy.setText("Copy approved   ·   "+pending.size());
+        skip.setText(organize?"← Mark":"← Skip");
+        approve.setText(organize?"Keep →":"Approve →");
+        copy.setText((organize?"Review deletion":"Back up approved")+"   ·   "+pending.size());
+        copy.setBackground(shape(organize?0xffffe5e8:0xffDCF6E8,22));
+        copy.setTextColor(organize?RED:GREEN);
         copy.setEnabled(!pending.isEmpty());
-        undo.setAlpha(prefs.contains("last")?1f:.4f);
+        copy.setAlpha(pending.isEmpty()?.6f:1);
+        undo.setAlpha(prefs.contains(Review.last(organize))?1f:.4f);
         skip.setAlpha(current==null?.4f:1f);
         approve.setAlpha(skip.getAlpha());
         photo.setImageDrawable(null);
+        behind.setImageDrawable(null);
+        below.setVisibility(next==null?View.INVISIBLE:View.VISIBLE);
         if(current==null){
-            label.setText(total==0?"Tap Access to choose media":"Month complete  ✓");
-            status.setText(total==0?"Photos and videos stay on this device":"Choose another month above");
+            label.setText(total>0?"Month complete  ✓":all.isEmpty()?"Tap to choose media":"All caught up  ✓");
+            status.setText(total>0?"Choose another month above":"Check media access in Settings");
             return;
         }
-        Library item=current;
-        label.setText((item.video?"▶   Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm").format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault())));
-        status.setText(TIP);
+        label.setText(description(current));
+        status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
+        load(current,photo);
+        if(next!=null){
+            nextLabel.setText("Next   ·   "+description(next));
+            load(next,behind);
+        }
+    }
+    String description(Library item){
+        return (item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
+            .format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()));
+    }
+    void load(Library item,ImageView view){
+        Bitmap cached=thumbnails.get(item.key);
+        if(cached!=null){view.setImageBitmap(cached);return;}
         io.execute(()->{
-            if(item!=current)return;
+            if(item!=current&&item!=next)return;
             try{
                 Bitmap b=getContentResolver().loadThumbnail(item.uri,new Size(1080,1440),null);
                 runOnUiThread(()->{
-                    if(current!=item)return;
-                    photo.setImageBitmap(b);
-                    photo.setAlpha(0f);photo.animate().alpha(1).setDuration(150);
+                    if(isDestroyed())return;
+                    thumbnails.put(item.key,b);
+                    if((view==photo?current:next)==item)view.setImageBitmap(b);
                 });
-            }catch(Exception e){runOnUiThread(()->{if(current==item)status.setText("Thumbnail unavailable · Tap to open");});}
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(current==item)status.setText("Thumbnail unavailable · Tap to open");
+                    if(next==item)nextLabel.setText("Next thumbnail unavailable");
+                });
+            }
         });
     }
     void preview(){
@@ -243,66 +376,131 @@ public class Main extends Activity {
         startActivity(new Intent(this,Preview.class).setData(current.uri).putExtra("video",current.video));
     }
     boolean touch(MotionEvent e){
-        if(current==null||busy||moving)return true;
+        if(current==null||busy||moving)return false;
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
+            downX=e.getRawX();
             dragging=false;
             card.animate().cancel();
-            card.setTranslationX(0);
-            card.setRotation(0);
+            card.setTranslationX(0);card.setRotation(0);card.setAlpha(1);
         }
         gestures.onTouchEvent(e);
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-            float offset=card.getTranslationX();
-            if(!previewing&&dragging&&action==MotionEvent.ACTION_UP&&Math.abs(offset)>card.getWidth()*.24f){
-                decide(offset>0?2:1);
-            }else{
-                card.animate().translationX(0).rotation(0).setDuration(170);
-                status.setTextColor(GRAY);
-                status.setText(TIP);
-            }
+            int choice=Review.release(e.getRawX()-downX,deck.getWidth(),
+                !previewing&&dragging&&action==MotionEvent.ACTION_UP);
             dragging=false;
+            if(choice!=Review.NEW)decide(choice);
+            else{
+                card.animate().translationX(0).rotation(0).alpha(1).setDuration(140);
+                status.setTextColor(GRAY);
+                status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
+            }
         }
         return true;
     }
-    void decide(int decision){
-        if(moving||busy||current==null)return;
+    void decide(int choice){
+        if(moving||busy||dragging||current==null)return;
         moving=true;
-        int dir=decision==2?1:-1;
-        prefs.edit().putInt(current.key,decision).putString("last",current.key).apply();
+        int dir=choice==Review.RIGHT?1:-1;
+        prefs.edit().putInt(Review.key(current.key,organize),choice)
+            .putString(Review.last(organize),current.key).apply();
         card.animate().rotation(dir*15).translationX(dir*card.getWidth()*1.3f).alpha(0)
-            .setDuration(195).withEndAction(this::render);
+            .setDuration(card.getAlpha()<.05f?40:195).withEndAction(this::render);
     }
     void undo(){
-        if(busy||moving)return;
-        String key=prefs.getString("last","");
-        for(Library item:all)if(item.key.equals(key)){
-            prefs.edit().remove(key).remove("last").apply();
+        if(busy||moving||dragging)return;
+        String latest=Review.last(organize);
+        String key=prefs.getString(latest,"");
+        for(List<Library> list:months.values())for(Library item:list)if(item.key.equals(key)){
+            prefs.edit().remove(Review.key(key,organize)).remove(latest).apply();
             month=item.month;render();return;
         }
         status.setText("No available swipe to undo");
     }
     void confirm(){
-        if(busy||moving||pending.isEmpty())return;
+        if(busy||moving||dragging||pending.isEmpty())return;
+        List<Library> items=new ArrayList<>(pending.subList(0,Math.min(Batch.LIMIT,pending.size())));
+        String scope=pending.size()>items.size()?"First "+items.size()+" of "+pending.size()+" across all months":"All months";
+        if(organize){reviewDeletion(items,scope);return;}
         long bytes=0;
-        for(Library item:pending)bytes+=item.bytes;
+        for(Library item:items)bytes+=item.bytes;
         String size=android.text.format.Formatter.formatFileSize(this,bytes);
-        new AlertDialog.Builder(this).setTitle("Copy "+pending.size()+" approved items?")
-            .setMessage("Across all months, copies may use up to "+size+" of extra storage. Originals stay in place.\n\nEnable Swipeup under Google Photos → Backup → Back up device folders. Camera backup may also upload skipped items. For strict selection keep automatic backup off and manually back up the Swipeup copies in Photos.\n\nKeep Swipeup open until copying finishes.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Copy", (d,i)->export()).show();
+        new AlertDialog.Builder(this).setTitle("Back up "+items.size()+" items?")
+            .setMessage(scope+" · Swipeup folder\n\nCopy keeps originals in place and uses up to "+size+
+                " more space.\n\nMove changes the folder and keeps one local file in your gallery.\n\nEnable the Swipeup folder in Google Photos. Camera backup may also upload skipped items.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Copy",(d,i)->start(Batch.Action.COPY,items))
+            .setPositiveButton("Move",(d,i)->start(Batch.Action.MOVE,items)).show();
     }
-    void export(){
-        busy=true;
-        status.setText("Copying…");
-        List<Library> batch=new ArrayList<>(pending);
-        io.execute(()->{
-            int added=0,failed=0;
-            for(Library x:batch){
-                try{if(Library.export(getContentResolver(),prefs,x))added++;}
-                catch(Exception e){failed++;}
+    void reviewDeletion(List<Library> items,String scope){
+        Set<Library> selected=new LinkedHashSet<>(items);
+        ListView list=new ListView(this);
+        list.setAdapter(new BaseAdapter(){
+            public int getCount(){return items.size();}
+            public Library getItem(int i){return items.get(i);}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View recycled,ViewGroup parent){
+                Library item=items.get(i);
+                LinearLayout line=(LinearLayout)recycled;
+                if(line==null){
+                    line=new LinearLayout(Main.this);
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    line.setPadding(dp(12),dp(6),dp(12),dp(6));
+                    ImageView thumb=new ImageView(Main.this);
+                    thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    line.addView(thumb,dp(62),dp(62));
+                    CheckBox box=new CheckBox(Main.this);
+                    box.setTextColor(INK);
+                    box.setTextSize(13);
+                    box.setMaxLines(3);
+                    line.addView(box,new LinearLayout.LayoutParams(0,-2,1));
+                }
+                ImageView thumb=(ImageView)line.getChildAt(0);
+                CheckBox box=(CheckBox)line.getChildAt(1);
+                box.setOnCheckedChangeListener(null);
+                box.setChecked(selected.contains(item));
+                box.setText(description(item)+"\n"+item.name);
+                box.setOnCheckedChangeListener((v,checked)->{
+                    if(checked)selected.add(item);else selected.remove(item);
+                });
+                thumb.setImageDrawable(null);
+                thumb.setTag(item);
+                thumb.setOnClickListener(v->box.toggle());
+                io.execute(()->{
+                    try{
+                        Bitmap b=getContentResolver().loadThumbnail(item.uri,new Size(200,200),null);
+                        runOnUiThread(()->{if(thumb.getTag()==item)thumb.setImageBitmap(b);});
+                    }catch(Exception ignored){}
+                });
+                return line;
             }
-            String result=added+" copied  ·  "+(batch.size()-added-failed)+" existing  ·  "+failed+" failed";
-            runOnUiThread(()->{busy=false;if(!isDestroyed()){render();status.setText(result);}});
         });
+        AlertDialog review=new AlertDialog.Builder(this).setTitle("Marked · "+items.size()+"\n"+scope)
+            .setView(list).setNegativeButton("Cancel",null).setPositiveButton("Continue",null).create();
+        review.show();
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            review.dismiss();
+            SharedPreferences.Editor editor=prefs.edit();
+            for(Library item:items)if(!selected.contains(item)){
+                editor.putInt(Review.key(item.key,true),Review.RIGHT);
+            }
+            editor.apply();
+            render();
+            if(selected.isEmpty())return;
+            List<Library> chosen=new ArrayList<>(selected);
+            String warning=Library.MODERN?"Android will ask to move the selected originals to Trash."
+                :"Android 10 will permanently delete the selected originals. This cannot be undone.";
+            new AlertDialog.Builder(this).setTitle("Delete "+chosen.size()+" items?")
+                .setMessage(warning+"\n\nThis affects the files on your device, including any that have not been backed up.")
+                .setNegativeButton("No",null)
+                .setPositiveButton("Yes, delete",(d,i)->start(Batch.Action.DELETE,chosen)).show();
+        });
+    }
+    void start(Batch.Action action,List<Library> items){
+        if(busy||items.isEmpty()||organize!=(action==Batch.Action.DELETE))return;
+        busy=true;
+        status.setText("Processing "+items.size()+" items…");
+        batch=new Batch(this,action,items);
+        batch.start();
     }
 }

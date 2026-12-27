@@ -1,7 +1,9 @@
 package app.swipeup;
+
 import android.content.*;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.MediaStore;
 import java.time.*;
 import java.io.*;
@@ -11,36 +13,103 @@ import static android.provider.MediaStore.MediaColumns.*;
 
 class Library {
     Uri uri;
-    String key, mime, month;
-    long date, bytes;
-    boolean video;
-    static List<Library> scan(Context c) {
-        List<Library> items = new ArrayList<>();
-        for (boolean v : new boolean[]{false,true}) {
-            Uri base = v ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-            try (Cursor rows = c.getContentResolver().query(base,
-                new String[]{_ID,MIME_TYPE,DATE_TAKEN,DATE_ADDED,DATE_MODIFIED,SIZE,RELATIVE_PATH},
-                IS_PENDING+"=0 AND "+SIZE+">0",null,null)) {
-                while (rows != null && rows.moveToNext()) {
-                    String path = rows.getString(6);
-                    if ("Pictures/Swipeup/".equalsIgnoreCase(path) || "Movies/Swipeup/".equalsIgnoreCase(path)) continue;
-                    Library x = new Library();
-                    x.uri = ContentUris.withAppendedId(base,rows.getLong(0));
-                    x.video = v;
-                    x.mime = rows.getString(1);
-                    x.date = rows.getLong(2);
-                    x.bytes = rows.getLong(5);
-                    if (x.date <= 0) x.date = rows.getLong(3)*1000;
-                    x.month = YearMonth.from(Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault())).toString();
-                    x.key = x.uri+"-"+rows.getLong(4)+"-"+rows.getLong(5);
-                    items.add(x);
-                }
-            } catch (SecurityException ignored) { /* Partial media permission */ }
-        }
-        items.sort((a,b)->Long.compare(b.date,a.date));
-        return items;
+    String key, mime, month, name, path, digest;
+    long date, bytes, modified, generation;
+    boolean video, inFolder, duplicate;
+
+    static final boolean MODERN = Build.VERSION.SDK_INT>=30;
+    static String folder(boolean video){ return video ? "Movies/Swipeup/" : "Pictures/Swipeup/"; }
+    static boolean destination(String path){
+        return folder(false).equalsIgnoreCase(path) || folder(true).equalsIgnoreCase(path);
+    }
+    static final class Catalog {
+        final List<Library> items = new ArrayList<>();
+        final Set<String> stored = new HashSet<>();
+        final Set<Long> uncertain = new HashSet<>();
     }
 
+    static Catalog scan(Context context, SharedPreferences prefs) {
+        Catalog catalog = new Catalog();
+        ContentResolver r=context.getContentResolver();
+        Map<Long,List<Library>> sizes=new HashMap<>();
+        String[] columns={_ID,MIME_TYPE,DATE_TAKEN,DATE_ADDED,DATE_MODIFIED,SIZE,RELATIVE_PATH,
+                          DISPLAY_NAME,VOLUME_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
+        for(boolean video:new boolean[]{false,true}) {
+            Uri base=video?MediaStore.Video.Media.EXTERNAL_CONTENT_URI:MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            String filter=IS_PENDING+"=0 AND "+SIZE+">0"+(MODERN?" AND "+IS_TRASHED+"=0":"");
+            try(Cursor rows=r.query(base,columns,filter,null,null)){
+                if(rows==null)throw new IllegalStateException("MediaStore unavailable");
+                while(rows.moveToNext()){
+                    Library x=new Library();
+                    long id=rows.getLong(0);
+                    String volume=rows.getString(8);
+                    x.uri=ContentUris.withAppendedId(video?MediaStore.Video.Media.getContentUri(volume)
+                            :MediaStore.Images.Media.getContentUri(volume),id);
+                    x.video=video;
+                    x.mime=rows.getString(1);
+                    x.date=rows.getLong(2);
+                    if(x.date<=0)x.date=rows.getLong(3)*1000;
+                    x.month=YearMonth.from(Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault())).toString();
+                    x.modified=rows.getLong(4);
+                    x.bytes=rows.getLong(5);
+                    x.path=rows.getString(6);
+                    x.name=rows.getString(7);
+                    x.generation=rows.getLong(9);
+                    x.inFolder=destination(x.path);
+                    // Keep v1.0/v1.1 keys, even though write requests need a volume-specific URI.
+                    x.key=ContentUris.withAppendedId(base,id)+"-"+x.modified+"-"+x.bytes;
+                    sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
+                    if(!x.inFolder)catalog.items.add(x);
+                }
+            }catch(SecurityException denied){ /* Photos and videos can be granted independently. */ }
+        }
+        // A unique size cannot have an exact duplicate. Hash only collision groups.
+        SharedPreferences cache=context.getSharedPreferences("fingerprints",0);
+        SharedPreferences.Editor writes=cache.edit();
+        for(List<Library> group:sizes.values()){
+            if(group.size()<2)continue;
+            Map<String,Library> best=new HashMap<>();
+            for(Library x:group){
+                String stamp=x.key+"@"+x.generation;
+                String digest=cache.getString(stamp,null);
+                if(digest==null){
+                    try{
+                        digest=stream(r,x.uri,null);
+                        writes.putString(stamp,digest);
+                    }catch(Exception unavailable){
+                        if(x.inFolder)catalog.uncertain.add(x.bytes);
+                        continue;
+                    }
+                }
+                x.digest=digest;
+                if(x.inFolder)catalog.stored.add(digest);
+                Library old=best.get(digest);
+                if(old==null || x.priority(prefs)>old.priority(prefs)){
+                    if(old!=null)old.duplicate=true;
+                    best.put(digest,x);
+                }else x.duplicate=true;
+            }
+        }
+        writes.apply();
+        catalog.items.sort((a,b)->{
+            int order=Long.compare(b.date,a.date);
+            return order!=0?order:a.key.compareTo(b.key);
+        });
+        return catalog;
+    }
+    private int priority(SharedPreferences prefs){
+        return Review.priority(inFolder,prefs.getInt(key,0));
+    }
+
+    // Reject stale media IDs and items that changed after the user saw them.
+    boolean unchanged(ContentResolver r){
+        String[] cols={SIZE,DATE_MODIFIED,RELATIVE_PATH,DISPLAY_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
+        try(Cursor row=r.query(uri,cols,null,null,null)){
+            return row!=null && row.moveToFirst() && row.getLong(0)==bytes && row.getLong(1)==modified
+                && Objects.equals(path,row.getString(2)) && !destination(row.getString(2))
+                && Objects.equals(name,row.getString(3)) && generation==row.getLong(4);
+        }catch(RuntimeException e){return false;}
+    }
     static String stream(ContentResolver r, Uri uri, OutputStream out) throws Exception {
         MessageDigest hash = MessageDigest.getInstance("SHA-256");
         try (InputStream in = r.openInputStream(uri)) {
@@ -56,45 +125,38 @@ class Library {
         return name.toString();
     }
 
-    synchronized static boolean export(ContentResolver r, SharedPreferences prefs, Library x) throws Exception {
-        String digest = stream(r,x.uri,null);
-        String receipt = "copy-"+digest;
-        String path = x.video ? "Movies/Swipeup/" : "Pictures/Swipeup/";
-        Uri base = x.video ? MediaStore.Video.Media.getContentUri("external_primary")
-                           : MediaStore.Images.Media.getContentUri("external_primary");
-        boolean copied = false;
-        if (!prefs.contains(receipt)) {
-            String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(x.mime);
-            if (ext == null) throw new IOException("Unsupported format");
-            String name = digest+"."+ext;
-            try (Cursor rows = r.query(base,new String[]{_ID},RELATIVE_PATH+"=? AND "+DISPLAY_NAME+"=? AND "+IS_PENDING+"=0",new String[]{path,name},null)) {
-                if (rows==null) throw new IOException();
-                if (!rows.moveToFirst()) {
-                    ContentValues values = new ContentValues();
-                    values.put(DISPLAY_NAME,name);
-                    values.put(MIME_TYPE,x.mime);
-                    values.put(RELATIVE_PATH,path);
-                    values.put(IS_PENDING,1);
-                    Uri dest = Objects.requireNonNull(r.insert(base,values));
-                    try {
-                        try (OutputStream out = Objects.requireNonNull(r.openOutputStream(dest))) {
-                            if (!digest.equals(stream(r,x.uri,out))) throw new IOException("File changed");
-                        }
-                        values.clear();
-                        values.put(IS_PENDING,0);
-                        if (r.update(dest,values,null,null)!=1) throw new IOException();
-                        copied = true;
-                    } catch (Exception e) {
-                        // Only this newly created, unpublished output can be discarded.
-                        r.delete(dest,null,null);
-                        throw e;
-                    }
-                }
+    void copy(ContentResolver r,String hash) throws Exception {
+        Uri base = video ? MediaStore.Video.Media.getContentUri("external_primary")
+                         : MediaStore.Images.Media.getContentUri("external_primary");
+        String ext=android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+        if(ext==null)throw new IOException("Unsupported format");
+        ContentValues values=new ContentValues();
+        values.put(DISPLAY_NAME,hash+"."+ext);
+        values.put(MIME_TYPE,mime);
+        values.put(RELATIVE_PATH,folder(video));
+        values.put(IS_PENDING,1);
+        Uri dest=Objects.requireNonNull(r.insert(base,values));
+        try{
+            try(OutputStream out=Objects.requireNonNull(r.openOutputStream(dest))){
+                if(!hash.equals(stream(r,uri,out)))throw new IOException("File changed");
             }
+            values.clear();
+            values.put(IS_PENDING,0);
+            if(r.update(dest,values,null,null)!=1)throw new IOException();
+        }catch(Exception e){
+            // Only discard this unfinished output, never the source.
+            r.delete(dest,null,null);
+            throw e;
         }
-        SharedPreferences.Editor edit = prefs.edit().putBoolean(receipt,true).putInt(x.key,3);
-        if (x.key.equals(prefs.getString("last",""))) edit.remove("last");
-        edit.commit();
-        return copied;
+    }
+
+    void move(ContentResolver r) throws IOException {
+        ContentValues values=new ContentValues();
+        values.put(RELATIVE_PATH,folder(video));
+        if(r.update(uri,values,null,null)!=1)throw new IOException("Move failed");
+        try(Cursor row=r.query(uri,new String[]{RELATIVE_PATH},null,null,null)){
+            if(row==null || !row.moveToFirst() || !folder(video).equalsIgnoreCase(row.getString(0)))
+                throw new IOException("Could not verify move");
+        }
     }
 }

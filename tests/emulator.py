@@ -1,0 +1,100 @@
+"""Run only against the disposable CI emulator with synthetic images."""
+import re
+import struct
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+
+def adb(*args):
+    return subprocess.check_output(["adb", "-e", *args], text=True).strip()
+
+def shell(*args):
+    return adb("shell", *args)
+
+def screen():
+    shell("uiautomator", "dump", "/sdcard/ui.xml")
+    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+    return [(n.get("text"),n.get("bounds")) for n in root.iter("node") if n.get("text")]
+
+def find(phrase, tap=False):
+    for _ in range(5):
+        time.sleep(.45)
+        try:
+            nodes = screen()
+        except ET.ParseError:
+            continue
+        for text, bounds in nodes:
+            if phrase.casefold() in text.casefold():
+                print("Found", text,flush=True)
+                if tap:
+                    x,y,r,b = map(int, re.findall(r"\d+",bounds))
+                    shell("input","tap",str((x+r)//2),str((y+b)//2))
+                return
+    print(shell("logcat", "-b", "crash", "-d")[-1500:])
+    raise AssertionError((phrase, nodes))
+
+def tap(label):
+    find(label,True)
+
+def png(num):
+    def chunk(tag, data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
+    head = struct.pack(">IIBBBBB",500,600,8,2,0,0,0)
+    pixels=(b"\0"+bytes([num*30,160,110])*500)*600
+    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",head)+chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
+
+def seed(num, name):
+    path="/sdcard/Pictures/"+name+".png"
+    Path("build/temp.png").write_bytes(png(num))
+    adb("push","build/temp.png",path)
+    shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+path)
+
+def launch():
+    shell("am","start","-W","-n","app.swipeup/.Main")
+    time.sleep(2)
+
+assert shell("getprop","ro.kernel.qemu")=="1"
+shell("mkdir","-p","/sdcard/Pictures/Swipeup")
+for i in range(1,5):
+    seed(i,"sample"+str(i))
+seed(1,"duplicate")
+seed(2,"Swipeup/already-present")
+time.sleep(2)
+launch()
+find("3 left")
+shell("input","swipe","540","1050","745","1050","600")
+find("3 left")
+shell("input","swipe","540","1050","980","1050","600")
+find("2 left")
+shell("am","force-stop","app.swipeup")
+launch()
+find("2 left")
+tap("Back up approved")
+tap("Cancel")
+tap("Back up approved")
+tap("Copy")
+find("2 left")
+assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
+tap("Organize")
+tap("Mark")
+tap("Review deletion")
+tap("Continue")
+find("Delete 1 items?")
+tap("No")
+tap("Undo")
+find("5 left")
+tap("Backup")
+find("2 left")
+seed(5,"new")
+time.sleep(3)
+find("3 left")
+tap("Approve")
+tap("Back up approved")
+tap("Move")
+tap("Allow")
+time.sleep(2)
+find("2 left")
+assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==3
+print("Android review smoke test passed")

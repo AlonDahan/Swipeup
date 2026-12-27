@@ -446,7 +446,7 @@ public class Main extends Activity {
         long bytes=0;
         for(Library item:items)bytes+=item.bytes;
         String size=android.text.format.Formatter.formatFileSize(this,bytes);
-        new AlertDialog.Builder(this).setTitle("Back up "+items.size()+" items?")
+        new AlertDialog.Builder(this).setTitle("Back up "+items.size()+(items.size()==1?" item?":" items?"))
             .setMessage(scope+" · Swipeup folder\n\nCopy keeps originals in place and uses up to "+size+
                 " more space.\n\nMove changes the folder and keeps one local file in your gallery.\n\nEnable the Swipeup folder in Google Photos. Camera backup may also upload skipped items.")
             .setNegativeButton("Cancel",null)
@@ -511,7 +511,7 @@ public class Main extends Activity {
             List<Library> chosen=new ArrayList<>(selected);
             String warning=Library.MODERN?"Android will ask to move the selected originals to Trash."
                 :"Android 10 will permanently delete the selected originals. This cannot be undone.";
-            new AlertDialog.Builder(this).setTitle("Delete "+chosen.size()+" items?")
+            new AlertDialog.Builder(this).setTitle("Delete "+chosen.size()+(chosen.size()==1?" item?":" items?"))
                 .setMessage(warning+"\n\nThis affects the files on your device, including any that have not been backed up.")
                 .setNegativeButton("No",null)
                 .setPositiveButton("Yes, delete",(d,i)->start(Batch.Action.DELETE,chosen)).show();

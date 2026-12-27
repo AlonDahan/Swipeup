@@ -8,7 +8,7 @@ public class ReviewTest {
     public static void main(String[] args){
         for(int width:new int[]{320,720,1080,1440}){
             for(int dir:new int[]{-1,1}){
-                check(Review.reveal(dir*.17f*width,width)==1);
+                check(Review.release(dir*.99f*width,width,false)==Review.NEW);
                 check(Review.release(dir*.17f*width,width,true)==0);
                 check(Review.release(dir*.31f*width,width,true)==0);
                 check(Review.release(dir*.8f*width,width,false)==0);
@@ -23,6 +23,14 @@ public class ReviewTest {
         for(int decision=0;decision<=3;decision++){
             check(Review.priority(true,0)>Review.priority(false,decision));
             if(decision!=0)check(Review.priority(false,decision)>Review.priority(false,0));
+        }
+        for(boolean enabled:new boolean[]{false,true}){
+            check(!Review.visible(false,true,false,false,enabled));
+            check(!Review.visible(false,true,true,false,enabled));
+            check(!Review.visible(true,true,true,false,enabled));
+            check(Review.visible(true,true,false,false,enabled)==enabled);
+            check(Review.visible(true,false,false,true,enabled));
+            check(!Review.visible(false,false,false,true,enabled));
         }
         System.out.println(checks+" review checks passed");
     }

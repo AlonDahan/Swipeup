@@ -52,7 +52,7 @@ final class Batch {
     private boolean valid(Library x){
         boolean organize=action==Action.DELETE;
         return prefs.getInt(Review.key(x.key,organize),0)==Review.pending(organize)
-            && x.unchanged(resolver);
+            && x.unchanged(resolver,organize && prefs.getBoolean(Review.INCLUDE_BACKUP,false));
     }
 
     private void ask(PendingIntent request){

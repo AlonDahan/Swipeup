@@ -7,7 +7,7 @@ Swipeup is a native Android 10+ app for reviewing local photos and videos a mont
 Grant media access, then choose **Backup** or **Organize**. Tap the month to see how many items are left in each month. Both modes remember their own decisions, selected month and last swipe. You can close the app mid-month or finish a small batch now and return later.
 
 - Tap or hold a card to preview inside Swipeup. Pinch or double-tap photos to zoom. Tap a video for playback controls.
-- Drag a little in either direction to compare with the next photo or video thumbnail. The next image becomes fully visible at 16% of the card width. Release before 32% or slide back to the center to cancel. The action applies to the original card only when you release past the threshold.
+- Drag a little in either direction to compare with the next photo or video thumbnail. The current card stays full-size under your finger, revealing the next item underneath as you drag. Release before 32% or slide back to the center to cancel. The action applies to the original card only when you release past the threshold.
 - **Undo** reverses the latest available swipe in the current mode. It cannot reverse file operations.
 - **Settings** includes media access, the monthly reminder and manual device folder sync. Grant access to all photos and videos for the most complete duplicate detection. Allow notifications for reminders at 19:00 local time on the last day of each month. Android may delay delivery without Alarms & reminders access or while force stopped.
 
@@ -25,9 +25,11 @@ Photos go to Pictures/Swipeup and videos to Movies/Swipeup. In [Google Photos de
 
 ## Organize
 
-Swipe right to keep, left to mark for deletion. **Review deletion** shows thumbnails of the marked originals across all months. Uncheck any you want to keep and choose **Continue**. The next dialog shows the exact count. **No** leaves the remaining marks for later. No swipe removes a file.
+Swipe right to keep, left to mark for deletion. **Review deletion** shows thumbnails of the marked originals across all months. Uncheck any you want to keep. The red button shows the selected count and confirms deletion for that group. **Cancel** leaves the marks for later. No swipe removes a file.
 
-After **Yes, delete**, Android 11+ asks to move the selected originals to system Trash. On Android 10, removal is permanent and Android may prompt for each file. Use caution with unbacked media. The app excludes its own destination folders from review in both modes. Decisions are independent, so removing an original in Organize may make a pending Backup approval unavailable. Check your backup first.
+Android 11+ moves selected files to system Trash. On Android 10, removal is permanent and Android may prompt for each file. On Android 12 or newer, open **Settings → Media management → Open settings** and grant special access once to reduce repeated system prompts. The same screen lets you turn it off. The operating system can still require confirmation. Swipeup always requires a final tap in the review screen.
+
+**Settings → Delete Swipeup folder photos** is off by default. Enabling it includes photos in the Swipeup destination folders in Organize, labeled in red. It never adds them to Backup or selects them for deletion automatically. Turning it off clears deletion marks for these photos. Videos inside those folders stay protected. A moved photo may be the only copy. Check Google Photos before removing anything, since a local folder cannot confirm cloud backup.
 
 ## Device sync
 

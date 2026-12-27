@@ -59,7 +59,9 @@ class Library {
                     // Keep v1.0/v1.1 keys, even though write requests need a volume-specific URI.
                     x.key=ContentUris.withAppendedId(base,id)+"-"+x.modified+"-"+x.bytes;
                     sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
-                    if(!x.inFolder)catalog.items.add(x);
+                    // A moved source must never inherit a previous deletion mark.
+                    if(x.inFolder)x.key="folder:"+x.key;
+                    catalog.items.add(x);
                 }
             }catch(SecurityException denied){ /* Photos and videos can be granted independently. */ }
         }
@@ -102,11 +104,13 @@ class Library {
     }
 
     // Reject stale media IDs and items that changed after the user saw them.
-    boolean unchanged(ContentResolver r){
+    boolean unchanged(ContentResolver r){return unchanged(r,false);}
+    boolean unchanged(ContentResolver r, boolean allowBackupPhotos){
+        if(inFolder && (!allowBackupPhotos || video))return false;
         String[] cols={SIZE,DATE_MODIFIED,RELATIVE_PATH,DISPLAY_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
         try(Cursor row=r.query(uri,cols,null,null,null)){
             return row!=null && row.moveToFirst() && row.getLong(0)==bytes && row.getLong(1)==modified
-                && Objects.equals(path,row.getString(2)) && !destination(row.getString(2))
+                && Objects.equals(path,row.getString(2)) && inFolder==destination(row.getString(2))
                 && Objects.equals(name,row.getString(3)) && generation==row.getLong(4);
         }catch(RuntimeException e){return false;}
     }

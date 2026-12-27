@@ -21,12 +21,13 @@ public class Main extends Activity {
     SharedPreferences prefs;
     LinearLayout page;
     FrameLayout card, deck, below;
-    ImageView behind, original;
+    ImageView behind;
     TextView nextLabel, backup, organizeTab;
     volatile Library next;
     boolean organize, resumed;
     Batch batch;
-    float downX;
+    float downX, downY;
+    boolean multiTouch;
     final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<>(3);
     final Handler handler=new Handler(Looper.getMainLooper());
     final Runnable sync=()->{
@@ -141,38 +142,20 @@ public class Main extends Activity {
         label.setBackgroundColor(0xebffffff);
         card.addView(label,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         label.setPadding(dp(10),dp(10),dp(10),dp(10));
-        // A small copy of the current thumbnail stays visible while the next one fills the deck.
-        original=new ImageView(this);
-        original.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        original.setBackground(shape(Color.WHITE,12));
-        original.setClipToOutline(true);
-        original.setElevation(dp(6));
-        original.setPadding(dp(3),dp(3),dp(3),dp(3));
-        original.setVisibility(View.INVISIBLE);
-        FrameLayout.LayoutParams inset=new FrameLayout.LayoutParams(dp(90),dp(106),Gravity.TOP|Gravity.END);
-        inset.setMargins(dp(10),dp(10),dp(10),dp(10));
-        deck.addView(original,inset);
         gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(MotionEvent e){return true;}
             @Override public boolean onSingleTapUp(MotionEvent e){return deck.performClick();}
             @Override public void onLongPress(MotionEvent e){if(!dragging)deck.performLongClick();}
             @Override public boolean onScroll(MotionEvent down,MotionEvent now,float dx,float dy){
-                if(down==null||previewing||now.getPointerCount()!=1)return false;
+                if(down==null||previewing||multiTouch||now.getPointerCount()!=1)return false;
                 float shift=now.getRawX()-downX;
                 if(!dragging && Math.abs(shift)<Math.abs(now.getRawY()-down.getRawY()))return false;
                 dragging=true;
                 deck.getParent().requestDisallowInterceptTouchEvent(true);
-                float fraction=Review.reveal(shift,deck.getWidth());
+                // The stationary deck receives touch events. The opaque front card follows
+                // the same point under the finger and reveals the next card underneath.
                 card.setTranslationX(shift);
-                card.setRotation(8*shift/deck.getWidth());
-                card.setAlpha(next==null?1:1-fraction);
-                if(next!=null && photo.getDrawable() instanceof BitmapDrawable){
-                    if(original.getVisibility()!=View.VISIBLE){
-                        original.setImageBitmap(((BitmapDrawable)photo.getDrawable()).getBitmap());
-                        original.setVisibility(View.VISIBLE);
-                    }
-                    original.setAlpha(fraction);
-                }
+                card.setTranslationY(now.getRawY()-downY);
                 boolean commit=Review.release(shift,deck.getWidth(),true)!=Review.NEW;
                 status.setTextColor(commit?(shift>0?GREEN:RED):GRAY);
                 status.setText(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
@@ -218,13 +201,62 @@ public class Main extends Activity {
         if(!exact)b.setPositiveButton("Allow exact",(d,i)->startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+getPackageName()))));
         b.show();
     }
+    boolean canManageMedia(){
+        return Build.VERSION.SDK_INT>=31 && android.provider.MediaStore.canManageMedia(this);
+    }
+    void manageMedia(){
+        if(Build.VERSION.SDK_INT<31){
+            new AlertDialog.Builder(this).setTitle("Media management")
+                .setMessage("Android 12 or newer is required for a one-time media management grant. This device still needs Android’s confirmation.")
+                .setPositiveButton("OK",null).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Media management")
+            .setMessage("Allow Swipeup to manage media in Android settings to reduce repeated permission prompts. Android may still ask for some files. Swipeup always asks you to confirm the selection before deleting. You can revoke this permission here anytime.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Open settings",(d,i)->{
+                Intent grant=new Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                    android.net.Uri.parse("package:"+getPackageName()));
+                try{startActivity(grant);}
+                catch(ActivityNotFoundException|SecurityException e){
+                    Toast.makeText(this,"Look for Media management apps in Android Special app access.",Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+    boolean includeBackupPhotos(){return prefs.getBoolean(Review.INCLUDE_BACKUP,false);}
+    void setBackupPhotos(boolean include){
+        SharedPreferences.Editor editor=prefs.edit().putBoolean(Review.INCLUDE_BACKUP,include);
+        if(!include){
+            // Re-enabling must never silently restore marks from a previous session.
+            for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
+                if(entry.getKey().startsWith(Review.key("folder:",true)) && Integer.valueOf(Review.LEFT).equals(entry.getValue()))
+                    editor.remove(entry.getKey());
+            }
+            if(prefs.getString(Review.last(true),"").startsWith("folder:"))editor.remove(Review.last(true));
+        }
+        editor.apply();
+        rebuild();
+    }
+    void backupPhotoSetting(){
+        boolean enabled=includeBackupPhotos();
+        new AlertDialog.Builder(this).setTitle("Swipeup folder photos")
+            .setMessage(enabled?"Turn off to protect photos in the Swipeup folder and clear their deletion marks."
+                :"Show photos in the Swipeup folder in Organize and allow marking them for deletion. A moved photo may be your only copy. Check Google Photos first. Nothing is deleted automatically.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton(enabled?"Turn off":"Turn on",(dialog,i)->setBackupPhotos(!enabled)).show();
+    }
     void settings(){
-        if(busy||moving)return;
+        if(busy||moving||dragging)return;
+        String state=Build.VERSION.SDK_INT<31?"Android 12+":canManageMedia()?"On":"Off";
         new AlertDialog.Builder(this).setTitle("Settings")
-            .setItems(new String[]{"Media access","Monthly reminder","Sync device folders"},(dialog,i)->{
+            .setItems(new String[]{"Media access","Monthly reminder","Sync device folders",
+                "Media management · "+state,
+                "Delete Swipeup folder photos · "+(includeBackupPhotos()?"On":"Off")},(dialog,i)->{
                 if(i==0)access();
                 else if(i==1)reminder();
-                else refresh();
+                else if(i==2)refresh();
+                else if(i==3)manageMedia();
+                else backupPhotoSetting();
             }).show();
     }
     void styleTabs(){
@@ -292,8 +324,9 @@ public class Main extends Activity {
     }
     void rebuild(){
         months.clear();
+        boolean enabled=includeBackupPhotos();
         for(Library x:all){
-            if(!organize&&x.duplicate)continue;
+            if(!Review.visible(organize,x.inFolder,x.video,x.duplicate,enabled))continue;
             months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
         }
         if(!months.containsKey(month))month=months.isEmpty()?"":months.keySet().iterator().next();
@@ -317,7 +350,7 @@ public class Main extends Activity {
         dragging=false;
         status.setTextColor(GRAY);
         card.animate().cancel();
-        card.setTranslationX(0);card.setRotation(0);card.setAlpha(1);
+        card.setTranslationX(0);card.setTranslationY(0);card.setRotation(0);
         pending.clear();
         current=null;
         next=null;
@@ -349,8 +382,6 @@ public class Main extends Activity {
         skip.setAlpha(current==null?.4f:1f);
         approve.setAlpha(skip.getAlpha());
         photo.setImageDrawable(null);
-        original.setVisibility(View.INVISIBLE);
-        original.setImageDrawable(null);
         behind.setImageDrawable(null);
         below.setVisibility(next==null?View.INVISIBLE:View.VISIBLE);
         if(current==null){
@@ -358,6 +389,7 @@ public class Main extends Activity {
             status.setText(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
+        label.setTextColor(current.inFolder?RED:INK);
         label.setText(description(current));
         status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
         load(current,photo);
@@ -367,7 +399,7 @@ public class Main extends Activity {
         }
     }
     String description(Library item){
-        return (item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
+        return (item.inFolder?"Swipeup folder":item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
             .format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()));
     }
     void load(Library item,ImageView view){
@@ -400,19 +432,21 @@ public class Main extends Activity {
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             downX=e.getRawX();
+            downY=e.getRawY();
+            multiTouch=false;
             dragging=false;
             card.animate().cancel();
-            card.setTranslationX(0);card.setRotation(0);card.setAlpha(1);
+            card.setTranslationX(0);card.setTranslationY(0);card.setRotation(0);
         }
+        if(action==MotionEvent.ACTION_POINTER_DOWN)multiTouch=true;
         gestures.onTouchEvent(e);
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-            original.setVisibility(View.INVISIBLE);
             int choice=Review.release(e.getRawX()-downX,deck.getWidth(),
-                !previewing&&dragging&&action==MotionEvent.ACTION_UP);
+                !multiTouch&&!previewing&&dragging&&action==MotionEvent.ACTION_UP);
             dragging=false;
             if(choice!=Review.NEW)decide(choice);
             else{
-                card.animate().translationX(0).rotation(0).alpha(1).setDuration(140);
+                card.animate().translationX(0).translationY(0).rotation(0).setDuration(150);
                 status.setTextColor(GRAY);
                 status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
             }
@@ -425,8 +459,8 @@ public class Main extends Activity {
         int dir=choice==Review.RIGHT?1:-1;
         prefs.edit().putInt(Review.key(current.key,organize),choice)
             .putString(Review.last(organize),current.key).apply();
-        card.animate().rotation(dir*15).translationX(dir*card.getWidth()*1.3f).alpha(0)
-            .setDuration(card.getAlpha()<.05f?40:195).withEndAction(this::render);
+        card.animate().rotation(dir*8).translationX(dir*card.getWidth()*1.2f)
+            .setDuration(180).withEndAction(this::render);
     }
     void undo(){
         if(busy||moving||dragging)return;
@@ -455,6 +489,7 @@ public class Main extends Activity {
     }
     void reviewDeletion(List<Library> items,String scope){
         Set<Library> selected=new LinkedHashSet<>(items);
+        final Button confirmButton=new Button(this);
         ListView list=new ListView(this);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return items.size();}
@@ -480,9 +515,11 @@ public class Main extends Activity {
                 CheckBox box=(CheckBox)line.getChildAt(1);
                 box.setOnCheckedChangeListener(null);
                 box.setChecked(selected.contains(item));
+                box.setTextColor(item.inFolder?RED:INK);
                 box.setText(description(item)+"\n"+item.name);
                 box.setOnCheckedChangeListener((v,checked)->{
                     if(checked)selected.add(item);else selected.remove(item);
+                    updateDeleteLabel(confirmButton,selected);
                 });
                 thumb.setImageDrawable(null);
                 thumb.setTag(item);
@@ -496,10 +533,33 @@ public class Main extends Activity {
                 return line;
             }
         });
-        AlertDialog review=new AlertDialog.Builder(this).setTitle("Marked · "+items.size()+"\n"+scope)
-            .setView(list).setNegativeButton("Cancel",null).setPositiveButton("Continue",null).create();
+        // Show the exact count and consequences on the selection screen itself.
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        TextView warning=new TextView(this);
+        warning.setTextSize(14);
+        warning.setTextColor(INK);
+        warning.setPadding(dp(16),dp(8),dp(16),dp(8));
+        boolean folder=false;
+        for(Library x:items)if(x.inFolder)folder=true;
+        warning.setText(scope+" · Uncheck to keep. "+
+            (Library.MODERN?"Selected files go to Android Trash.":"Permanent deletion on Android 10. This cannot be undone.")+
+            (folder?" Swipeup folder photos may be your only copy. Check Google Photos first.":""));
+        body.addView(warning,-1,-2);
+        body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout buttons=new LinearLayout(this);
+        Button cancel=new Button(this);
+        cancel.setText("Cancel");
+        buttons.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));
+        confirmButton.setTextColor(RED);
+        updateDeleteLabel(confirmButton,selected);
+        buttons.addView(confirmButton,new LinearLayout.LayoutParams(0,-2,2));
+        body.addView(buttons,-1,-2);
+        AlertDialog review=new AlertDialog.Builder(this).setTitle("Review deletion").setView(body).create();
         review.show();
-        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        review.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*.84f));
+        cancel.setOnClickListener(v->review.dismiss());
+        confirmButton.setOnClickListener(v->{
             review.dismiss();
             SharedPreferences.Editor editor=prefs.edit();
             for(Library item:items)if(!selected.contains(item)){
@@ -508,14 +568,12 @@ public class Main extends Activity {
             editor.apply();
             render();
             if(selected.isEmpty())return;
-            List<Library> chosen=new ArrayList<>(selected);
-            String warning=Library.MODERN?"Android will ask to move the selected originals to Trash."
-                :"Android 10 will permanently delete the selected originals. This cannot be undone.";
-            new AlertDialog.Builder(this).setTitle("Delete "+chosen.size()+(chosen.size()==1?" item?":" items?"))
-                .setMessage(warning+"\n\nThis affects the files on your device, including any that have not been backed up.")
-                .setNegativeButton("No",null)
-                .setPositiveButton("Yes, delete",(d,i)->start(Batch.Action.DELETE,chosen)).show();
+            start(Batch.Action.DELETE,new ArrayList<>(selected));
         });
+    }
+    void updateDeleteLabel(Button button, Set<Library> chosen){
+        int count=chosen.size();
+        button.setText(count==0?"Keep all":(Library.MODERN?"Delete ":"Delete forever ")+count+(count==1?" item":" items"));
     }
     void start(Batch.Action action,List<Library> items){
         if(busy||items.isEmpty()||organize!=(action==Batch.Action.DELETE))return;

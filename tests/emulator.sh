@@ -10,8 +10,12 @@ echo no | avdmanager create avd --name smoke --package "$image" --path "$ANDROID
 test -f "$ANDROID_AVD_HOME/smoke.avd/config.ini"
 printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
 emulator -list-avds | grep -x smoke
+# Configure the display at boot to avoid live graphics surface resizing.
+config="$ANDROID_AVD_HOME/smoke.avd/config.ini"
+sed -i '/^hw.lcd\./d' "$config"
+printf 'hw.lcd.width=1080\nhw.lcd.height=2160\nhw.lcd.density=420\n' >> "$config"
 sudo chmod 666 /dev/kvm
-emulator -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader_indirect -no-boot-anim > build/emulator.log 2>&1 &
+emulator -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader -feature -Vulkan -memory 3072 -no-boot-anim > build/emulator.log 2>&1 &
 trap 'tail -20 build/emulator.log; adb -e emu kill || true' EXIT
 sleep 3
 kill -0 $!
@@ -20,8 +24,6 @@ for i in {1..90}; do
   if [[ "$(adb -e shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
   sleep 2
 done
-adb -e shell wm size 1080x2160
-adb -e shell wm density 360
 adb -e shell input keyevent 82
 adb -e install -g build/Swipeup.apk
 python3 tests/emulator.py

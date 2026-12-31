@@ -3,7 +3,7 @@
     <ImageView android:id="@+id/media" android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="centerCrop" android:importantForAccessibility="no"/>
     <View android:id="@+id/shade" android:layout_width="match_parent"
-        android:layout_height="154dp" android:layout_gravity="bottom"/>
+        android:layout_height="154dp" android:layout_marginBottom="-1dp" android:layout_gravity="bottom"/>
     <TextView android:id="@+id/date" style="@style/Bold" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_gravity="bottom"
         android:layout_marginBottom="78dp" android:gravity="left" android:textColor="#FFFFFF"

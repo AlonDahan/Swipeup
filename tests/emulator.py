@@ -61,7 +61,7 @@ def png(num):
 
 def seed(num, name):
     path="/sdcard/Pictures/"+name+".png"
-    Path("build/temp.png").write_bytes(png(num))
+    Path("build/temp.png").write_bytes(Path("tests/cove.png").read_bytes() if num==3 else png(num))
     adb("push","build/temp.png",path)
     shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+path)
 
@@ -71,10 +71,15 @@ def launch():
 
 assert shell("getprop","ro.kernel.qemu")=="1"
 shell("mkdir","-p","/sdcard/Pictures/Swipeup")
-for i in range(1,5):
+for i in range(1,3):
     seed(i,"sample"+str(i))
 seed(1,"duplicate")
 seed(2,"Swipeup/already-present")
+# Keep the sample photograph visible in the screenshot after the first swipe.
+time.sleep(1.2)
+seed(3,"sample3")
+time.sleep(1.2)
+seed(4,"sample4")
 time.sleep(2)
 launch()
 find("3 left")

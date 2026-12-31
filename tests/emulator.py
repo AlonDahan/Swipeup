@@ -16,7 +16,8 @@ def shell(*args):
 def screen():
     shell("uiautomator", "dump", "/sdcard/ui.xml")
     root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    return [(n.get("text"),n.get("bounds")) for n in root.iter("node") if n.get("text")]
+    return [(label, n.get("bounds")) for n in root.iter("node")
+            for label in (n.get("text"),n.get("content-desc")) if label]
 
 def find(phrase, tap=False):
     for _ in range(5):
@@ -37,6 +38,19 @@ def find(phrase, tap=False):
 
 def tap(label):
     find(label,True)
+
+def layout_check():
+    nodes = screen()
+    print("Review layout:", nodes, flush=True)
+    boxes = {text: list(map(int, re.findall(r"\d+", bounds))) for text, bounds in nodes}
+    names = ["Swipeup", "Settings", "Backup", "Organize", "Skip", "Undo", "Approve", "Back up 1"]
+    for name in names:
+        x,y,r,b = boxes[name]
+        assert 0 <= x < r <= 1080 and 0 <= y < b <= 2160, (name, boxes[name])
+    assert boxes["Skip"][2] <= boxes["Undo"][0] and boxes["Undo"][2] <= boxes["Approve"][0]
+    assert boxes["Undo"][3] <= boxes["Back up 1"][1]
+    assert boxes["Backup"][3] < boxes["Undo"][1]
+    Path("build/review.png").write_bytes(subprocess.check_output(["adb","-e","exec-out","screencap","-p"]))
 
 def png(num):
     def chunk(tag, data):
@@ -68,17 +82,18 @@ shell("input","swipe","540","1050","745","1050","600")
 find("3 left")
 shell("input","swipe","540","1050","980","1050","600")
 find("2 left")
+layout_check()
 shell("am","force-stop","app.swipeup")
 launch()
 find("2 left")
-tap("Back up approved")
+tap("Back up 1")
 tap("Cancel")
-tap("Back up approved")
+tap("Back up 1")
 tap("Copy")
 find("2 left")
 assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
 tap("Organize")
-tap("← Mark")
+tap("Mark")
 tap("Review deletion")
 find("Delete 1 item")
 tap("Cancel")
@@ -89,8 +104,8 @@ find("2 left")
 seed(5,"new")
 time.sleep(3)
 find("3 left")
-tap("Approve →")
-tap("Back up approved")
+tap("Approve")
+tap("Back up 1")
 tap("Move")
 tap("Allow")
 time.sleep(2)
@@ -104,7 +119,7 @@ shell("input","keyevent","4")
 tap("Organize")
 find("5 left")
 for remaining in [4,3]:
-    tap("← Mark")
+    tap("Mark")
     tap("Review deletion")
     tap("Delete 1 item")
     time.sleep(2)
@@ -120,8 +135,8 @@ for num, answer in [(6, "Keep originals"),(7, "Delete originals")]:
     time.sleep(3)
     shell("am","force-stop","app.swipeup")
     launch()
-    tap("Approve →")
-    tap("Back up approved")
+    tap("Approve")
+    tap("Back up 1")
     tap("Copy")
     find("Delete 1 original photo?")
     tap(answer)

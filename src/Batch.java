@@ -163,7 +163,7 @@ final class Batch {
                     cleanup.copies.putAll(copies);
                     cleanup.hashes.putAll(hashes);
                     screen.batch=cleanup;
-                    screen.status.setText("Checking copies again…");
+                    screen.showStatus("Checking copies again…");
                     cleanup.start();
                 }).show();
         });

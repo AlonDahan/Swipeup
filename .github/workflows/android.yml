@@ -21,3 +21,9 @@ jobs:
       - name: Exercise review on a fresh Android 14 emulator
         timeout-minutes: 12
         run: bash tests/emulator.sh
+      - name: Save review screen from the test emulator
+        if: always() && hashFiles('build/review.png') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: Review-screen
+          path: build/review.png

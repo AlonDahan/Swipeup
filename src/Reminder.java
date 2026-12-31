@@ -19,7 +19,7 @@ public class Reminder extends BroadcastReceiver {
         if (!"app.swipeup.MONTH".equals(i.getAction())) return;
         NotificationManager n = c.getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("review","Monthly review",3));
-        n.notify(1,new Notification.Builder(c,"review").setSmallIcon(c.getApplicationInfo().icon)
+        n.notify(1,new Notification.Builder(c,"review").setSmallIcon(R.drawable.icon)
             .setContentTitle("Your monthly review").setContentText("Choose photos and videos for backup")
             .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(c,0,
                 new Intent(c,Main.class),PendingIntent.FLAG_IMMUTABLE)).build());

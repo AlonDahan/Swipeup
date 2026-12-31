@@ -14,9 +14,9 @@ import java.util.concurrent.*;
 import static android.Manifest.permission.*;
 
 public class Main extends Activity {
-    static final int INK=0xff17241F, GREEN=0xff007B4B, RED=0xffCA3042, GRAY=0xff55645F;
-    static final int PAPER=0xffFAFBF8, PANEL=0xffEAF0EA;
-    static final String TIP="Swipe to decide   ·   Tap or hold to preview";
+    static final int INK=0xff0B1A48, GREEN=0xff008039, RED=0xffCA1724, GRAY=0xff455071;
+    static final int ORANGE=0xffFF5500;
+    View submit;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
     LinearLayout page;
@@ -57,24 +57,94 @@ public class Main extends Activity {
         d.setCornerRadius(dp(radius));
         return d;
     }
-    TextView add(LinearLayout row,String s,int size,int fg,int bg,int height,View.OnClickListener action){
-        TextView t=new TextView(this);
-        t.setText(s);
-        t.setGravity(Gravity.CENTER);
-        t.setTextSize(size);
-        t.setTextColor(fg);
-        t.setTypeface(Typeface.create("sans-serif-medium",0));
-        t.setBackground(shape(bg,22));
-        if(action!=null)t.setOnClickListener(action);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(row==page?-1:0,dp(height),row==page?0:1);
-        p.setMargins(dp(3),dp(3),dp(3),dp(3));
-        row.addView(t,p);
-        return t;
+    private TextView action(LinearLayout row, int icon, String caption, View.OnClickListener listener){
+        LinearLayout column=new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        column.setClipChildren(false);
+        column.setClipToPadding(false);
+        column.setPadding(0,0,0,dp(4));
+        column.setOnClickListener(listener);
+        column.setFocusable(true);
+        int diameter=dp(Math.min(80,getResources().getConfiguration().screenWidthDp/5));
+        ImageView button=new ImageView(this);
+        button.setImageResource(icon);
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setElevation(dp(6));
+        button.setDuplicateParentStateEnabled(true);
+        button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x24ff5500),
+                shape(Color.WHITE,100),null));
+        column.addView(button,diameter,diameter);
+        TextView text=new TextView(this);
+        text.setTextColor(INK);
+        text.setGravity(Gravity.CENTER);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setText(caption);
+        text.setSingleLine();
+        text.setAutoSizeTextTypeUniformWithConfiguration(11,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        column.addView(text,-1,dp(34));
+        row.addView(column,new LinearLayout.LayoutParams(0,-2,1));
+        return text;
     }
-    LinearLayout row(){
-        LinearLayout r=new LinearLayout(this);
-        page.addView(r,-1,-2);
-        return r;
+    void showStatus(String message){
+        status.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
+        status.setText(message);
+    }
+    private void setupReview(){
+        page=(LinearLayout)getLayoutInflater().inflate(R.layout.review,null);
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        View root=page;
+        if(getResources().getConfiguration().screenHeightDp<550){
+            ScrollView scroll=new ScrollView(this);
+            scroll.addView(page,-1,dp(680));
+            root=scroll;
+        }
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=30){
+                Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+            }
+            return insets;
+        });
+        setContentView(root);
+        ImageView logo=findViewById(R.id.brand);
+        logo.setBackground(shape(ORANGE,10));
+        logo.setClipToOutline(true);
+        findViewById(R.id.settings).setOnClickListener(v->settings());
+        backup=findViewById(R.id.backup);
+        organizeTab=findViewById(R.id.organize);
+        backup.setOnClickListener(v->switchMode(false));
+        organizeTab.setOnClickListener(v->switchMode(true));
+        styleTabs();
+        title=findViewById(R.id.month);
+        title.setMaxWidth(dp((int)(getResources().getConfiguration().screenWidthDp*.44f)));
+        title.setOnClickListener(v->choose());
+        counts=findViewById(R.id.counts);
+        progress=findViewById(R.id.progress);
+        progress.getLayoutParams().width=dp(Math.min(108,getResources().getConfiguration().screenWidthDp/5));
+        deck=findViewById(R.id.deck);
+        card=findViewById(R.id.front);
+        below=findViewById(R.id.behind);
+        below.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        behind=below.findViewById(R.id.media);
+        nextLabel=below.findViewById(R.id.date);
+        photo=card.findViewById(R.id.media);
+        label=card.findViewById(R.id.date);
+        for(FrameLayout layer:new FrameLayout[]{below,card}){
+            layer.findViewById(R.id.shade).setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00051020,0x93051020,0xa0051020,0xffffffff}));
+        }
+        status=findViewById(R.id.status);
+        status.setBackground(shape(0xf8ffffff,22));
+        status.setElevation(dp(2));
+        LinearLayout actions=findViewById(R.id.actions);
+        skip=action(actions,R.drawable.cross,"Skip",v->decide(1));
+        undo=action(actions,R.drawable.undo,"Undo",v->undo());
+        approve=action(actions,R.drawable.check,"Approve",v->decide(2));
+        copy=findViewById(R.id.copy);
+        submit=findViewById(R.id.submit);
+        submit.setOnClickListener(v->confirm());
+        submit.setFocusable(true);
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
@@ -82,66 +152,7 @@ public class Main extends Activity {
         organize=prefs.getBoolean("organize",false);
         month=prefs.getString(Review.key("month",organize),"");
         Reminder.schedule(this);
-        page=new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(PAPER);
-        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
-        page.setOnApplyWindowInsetsListener((v,i)->{
-            int p=dp(14);
-            v.setPadding(p+i.getSystemWindowInsetLeft(),p+i.getSystemWindowInsetTop(),
-                p+i.getSystemWindowInsetRight(),p+i.getSystemWindowInsetBottom());
-            return i;
-        });
-        if(getResources().getConfiguration().screenHeightDp<550){
-            ScrollView scroll=new ScrollView(this);
-            scroll.addView(page);
-            page.setMinimumHeight(dp(680));
-            setContentView(scroll);
-        }else setContentView(page);
-        LinearLayout top=row();
-        add(top,"Swipeup",24,GREEN,0,44,null).setGravity(Gravity.CENTER_VERTICAL);
-        add(top,"Settings",14,GRAY,0,44,v->settings()).setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        LinearLayout modes=row();
-        backup=add(modes,"Backup",16,INK,PANEL,44,v->switchMode(false));
-        organizeTab=add(modes,"Organize",16,INK,PANEL,44,v->switchMode(true));
-        styleTabs();
-        title=add(page,"Library",19,INK,Color.WHITE,46,v->choose());
-        counts=add(page,"Reading library…",13,GRAY,0,24,null);
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(5));
-        bar.setMargins(dp(5),0,dp(5),dp(12));
-        page.addView(progress,bar);
-        deck=new FrameLayout(this);
-        page.addView(deck,new LinearLayout.LayoutParams(-1,0,1));
-        below=new FrameLayout(this);
-        below.setBackground(shape(Color.WHITE,24));
-        below.setClipToOutline(true);
-        deck.addView(below,-1,-1);
-        behind=new ImageView(this);
-        behind.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        below.addView(behind,-1,-1);
-        nextLabel=new TextView(this);
-        nextLabel.setGravity(Gravity.CENTER);
-        nextLabel.setTextColor(INK);
-        nextLabel.setBackgroundColor(0xebffffff);
-        nextLabel.setPadding(dp(10),dp(10),dp(10),dp(10));
-        below.addView(nextLabel,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-        card=new FrameLayout(this);
-        card.setBackground(shape(Color.WHITE,24));
-        card.setClipToOutline(true);
-        card.setElevation(dp(3));
-        deck.addView(card,-1,-1);
-        photo=new ImageView(this);
-        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        card.addView(photo,-1,-1);
-        label=new TextView(this);
-        label.setGravity(Gravity.CENTER);
-        label.setTextColor(INK);
-        label.setTextSize(14);
-        label.setBackgroundColor(0xebffffff);
-        card.addView(label,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-        label.setPadding(dp(10),dp(10),dp(10),dp(10));
+        setupReview();
         gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(MotionEvent e){return true;}
             @Override public boolean onSingleTapUp(MotionEvent e){return deck.performClick();}
@@ -158,7 +169,7 @@ public class Main extends Activity {
                 card.setTranslationY(now.getRawY()-downY);
                 boolean commit=Review.release(shift,deck.getWidth(),true)!=Review.NEW;
                 status.setTextColor(commit?(shift>0?GREEN:RED):GRAY);
-                status.setText(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
+                showStatus(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
                                      :"Release to cancel  ·  Drag farther to decide");
                 return true;
             }
@@ -166,12 +177,6 @@ public class Main extends Activity {
         deck.setOnLongClickListener(v->{preview();return true;});
         deck.setOnTouchListener((v,e)->touch(e));
         deck.setOnClickListener(v->{if(all.isEmpty()&&!busy)access();else preview();});
-        status=add(page,"",13,GRAY,0,28,null);
-        LinearLayout actions=row();
-        skip=add(actions,"←  Skip",16,Color.WHITE,RED,52,v->decide(1));
-        undo=add(actions,"↶  Undo",15,INK,PANEL,52,v->undo());
-        approve=add(actions,"Approve →",15,Color.WHITE,GREEN,52,v->decide(2));
-        copy=add(page,"Approved",16,GREEN,0xffDCF6E8,50,v->confirm());
         if(!prefs.contains("asked")){
             prefs.edit().putBoolean("asked",true).apply();
             access();
@@ -246,13 +251,21 @@ public class Main extends Activity {
                 else cleanupSetting();
             }).show();
     }
+    void tab(TextView tab,int line,String name,boolean active){
+        tab.setSelected(active);
+        tab.setTextColor(active?INK:GRAY);
+        if(active){
+            android.text.SpannableString marked=new android.text.SpannableString("●  "+name);
+            marked.setSpan(new android.text.style.ForegroundColorSpan(ORANGE),0,1,0);
+            marked.setSpan(new android.text.style.RelativeSizeSpan(.78f),0,1,0);
+            tab.setText(marked);
+        }else tab.setText(name);
+        tab.setContentDescription(name);
+        findViewById(line).setBackground(shape(active?ORANGE:0xffE2E6EC,2));
+    }
     void styleTabs(){
-        backup.setBackground(shape(organize?PANEL:GREEN,22));
-        backup.setTextColor(organize?INK:Color.WHITE);
-        organizeTab.setBackground(shape(organize?INK:PANEL,22));
-        organizeTab.setTextColor(organize?Color.WHITE:INK);
-        backup.setSelected(!organize);
-        organizeTab.setSelected(organize);
+        tab(backup,R.id.backupLine,"Backup",!organize);
+        tab(organizeTab,R.id.organizeLine,"Organize",organize);
     }
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
@@ -284,7 +297,7 @@ public class Main extends Activity {
         if(batch!=null)return;
         busy=true;
         int token=++version;
-        status.setText("Checking device folders…");
+        showStatus("Checking device folders…");
         io.execute(()->{
             try{
                 Library.Catalog library=Library.scan(getApplicationContext(),prefs);
@@ -298,7 +311,7 @@ public class Main extends Activity {
                 runOnUiThread(()->{
                     if(version!=token||isDestroyed())return;
                     busy=false;
-                    status.setText("Sync failed · Retry in Settings");
+                    showStatus("Sync failed · Retry in Settings");
                 });
             }
         });
@@ -353,30 +366,36 @@ public class Main extends Activity {
             }
         }
         if(total>0)prefs.edit().putString(Review.key("month",organize),month).apply();
-        title.setText(total==0?"Library":pretty(month)+"   ▾");
-        counts.setText(total==0?"No items to review":(total-left)+" of "+total+" reviewed    ·    "+left+" left");
+        title.setText(total==0?"Library":pretty(month));
+        counts.setText((total-left)+" of "+total);
+        counts.setContentDescription(left+" left");
         progress.setMax(Math.max(1,total));
         progress.setProgress(total-left);
-        skip.setText(organize?"← Mark":"← Skip");
-        approve.setText(organize?"Keep →":"Approve →");
-        copy.setText((organize?"Review deletion":"Back up approved")+"   ·   "+pending.size());
-        copy.setBackground(shape(organize?0xffffe5e8:0xffDCF6E8,22));
-        copy.setTextColor(organize?RED:GREEN);
-        copy.setEnabled(!pending.isEmpty());
-        copy.setAlpha(pending.isEmpty()?.6f:1);
-        undo.setAlpha(prefs.contains(Review.last(organize))?1f:.4f);
-        skip.setAlpha(current==null?.4f:1f);
-        approve.setAlpha(skip.getAlpha());
+        skip.setText(organize?"Mark":"Skip");
+        approve.setText(organize?"Keep":"Approve");
+        copy.setText((organize?"Review deletion   ·   ":"Back up ")+pending.size());
+        GradientDrawable border=shape(Color.WHITE,17);
+        border.setStroke(dp(3),organize?RED:ORANGE);
+        submit.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x1aff5500),border,null));
+        ((ImageView)findViewById(R.id.submitIcon)).setImageResource(organize?R.drawable.trash:R.drawable.upload);
+        copy.setTextColor(organize?RED:INK);
+        submit.setEnabled(!pending.isEmpty());
+        submit.setAlpha(pending.isEmpty()?.55f:1);
+        ((View)undo.getParent()).setAlpha(prefs.contains(Review.last(organize))?1f:.5f);
+        ((View)skip.getParent()).setAlpha(current==null?.4f:1f);
+        ((View)approve.getParent()).setAlpha(current==null?.4f:1f);
         photo.setImageDrawable(null);
         behind.setImageDrawable(null);
         below.setVisibility(next==null?View.INVISIBLE:View.VISIBLE);
         if(current==null){
+            deck.setContentDescription(null);
             label.setText(total>0?"Month complete  ✓":all.isEmpty()?"Tap to choose media":"All caught up  ✓");
-            status.setText(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
+            showStatus(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
+        deck.setContentDescription((current.video?"Video":"Photo")+", "+description(current)+". Tap to preview, swipe left to "+(organize?"mark for deletion":"skip")+" or right to "+(organize?"keep":"approve"));
         label.setText(description(current));
-        status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
+        showStatus("");
         load(current,photo);
         if(next!=null){
             nextLabel.setText("Next   ·   "+description(next));
@@ -384,7 +403,7 @@ public class Main extends Activity {
         }
     }
     String description(Library item){
-        return (item.video?"▶  Video":"Photo")+"    ·    "+DateTimeFormatter.ofPattern("d MMM, HH:mm:ss")
+        return (item.video?"▶  Video   ·   ":"")+DateTimeFormatter.ofPattern("MMM d · HH:mm")
             .format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()));
     }
     void load(Library item,ImageView view){
@@ -401,7 +420,7 @@ public class Main extends Activity {
                 });
             }catch(Exception e){
                 runOnUiThread(()->{
-                    if(current==item)status.setText("Thumbnail unavailable · Tap to open");
+                    if(current==item)showStatus("Thumbnail unavailable · Tap to open");
                     if(next==item)nextLabel.setText("Next thumbnail unavailable");
                 });
             }
@@ -433,7 +452,7 @@ public class Main extends Activity {
             else{
                 card.animate().translationX(0).translationY(0).rotation(0).setDuration(150);
                 status.setTextColor(GRAY);
-                status.setText(organize?"Left to mark for deletion   ·   Right to keep":TIP);
+                showStatus("");
             }
         }
         return true;
@@ -455,7 +474,7 @@ public class Main extends Activity {
             prefs.edit().remove(Review.key(key,organize)).remove(latest).apply();
             month=item.month;render();return;
         }
-        status.setText("No available swipe to undo");
+        showStatus("No available swipe to undo");
     }
     void confirm(){
         if(busy||moving||dragging||pending.isEmpty())return;
@@ -559,7 +578,7 @@ public class Main extends Activity {
     void start(Batch.Action action,List<Library> items){
         if(busy||items.isEmpty()||organize!=(action==Batch.Action.DELETE))return;
         busy=true;
-        status.setText("Processing "+items.size()+" items…");
+        showStatus("Processing "+items.size()+" items…");
         batch=new Batch(this,action,items);
         batch.start();
     }

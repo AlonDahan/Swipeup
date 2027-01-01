@@ -20,18 +20,21 @@ public class ReviewTest {
         check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
-        check(Review.FIRST_GOAL==6);
-        check(Review.nextGoal(6,null)==21);
-        // Both endpoints and repeated gaps are valid. No precomputed sequence.
-        for(int value=0;value<10;value++){
-            final int draw=value;
-            java.util.Random rng=new java.util.Random(){
-                private static final long serialVersionUID=1L;
-                public int nextInt(int bound){check(bound==10);return draw;}
-            };
-            int target=Review.nextGoal(21,rng);
-            check(target==27+draw);
-            check(Review.nextGoal(target,rng)==target+6+draw);
+        check(Review.nextGoal(Review.FIRST_GOAL,null)==21);
+        for(int[] band:new int[][]{{21,6,15,0},{149,6,15,0},{150,15,30,1},{299,15,30,1},
+                {300,30,50,2},{499,30,50,2},{500,30,50,3},{2000,30,50,3}}){
+            check(Review.tier(band[0])==band[3]);
+            for(int value=band[1];value<=band[2];value++){
+                final int step=value;
+                java.util.Random rng=new java.util.Random(){
+                    private static final long serialVersionUID=1L;
+                    public int nextInt(int bound){
+                        check(bound==band[2]-band[1]+1);
+                        return step-band[1];
+                    }
+                };
+                check(Review.nextGoal(band[0],rng)==band[0]+step);
+            }
         }
         check(Review.nextGoal(Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
         check(Review.markDelta(true,false,Review.NEW,Review.LEFT)==1);

@@ -39,84 +39,77 @@ final class Selection {
         if(!space)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
     }
 
-    static void permanent(Main s,List<Library> items,String scope,Runnable approved){
-        if(items.isEmpty()||s.busy)return;
-        StringBuilder details=new StringBuilder(scope).append("\n").append(summary(s,items));
-        details.append("\n\nThese local files will be deleted permanently. You cannot restore them from Trash or undo this in Swipeup.\n");
-        for(Library item:items)details.append("\n").append(item.name);
-        int n=items.size();
-        AlertDialog dialog=new AlertDialog.Builder(s)
-            .setTitle("Permanently delete "+n+(n==1?" item?":" items?"))
-            .setMessage(details.toString())
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Delete forever",(d,i)->{
-                if(!s.busy&&s.organize&&s.resumed)approved.run();
-                else s.notice("Please review the selection again.");
-            }).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Main.RED);
-    }
-
     static void deletion(Main s,List<Library> items,String scope){
         Set<Library> selected=new LinkedHashSet<>(items);
-        LinearLayout body=new LinearLayout(s);
-        body.setOrientation(LinearLayout.VERTICAL);
-        TextView warning=new TextView(s);
-        warning.setTextSize(14);warning.setTextColor(Main.INK);
-        warning.setPadding(s.dp(16),s.dp(6),s.dp(16),s.dp(6));
-        warning.setText(scope+"\nTap to preview. Uncheck to keep. "+
-            (Library.MODERN?"Items in Trash may still use storage.":"Permanent deletion on Android 10. This cannot be undone."));
-        body.addView(warning,-1,-2);
-        TextView total=new TextView(s);
-        total.setGravity(Gravity.CENTER);total.setTypeface(Typeface.DEFAULT_BOLD);total.setTextColor(Main.INK);
-        body.addView(total,-1,s.dp(36));
-        Button confirm=new Button(s);
-        confirm.setTextColor(Main.RED);
-        Button forever=new Button(s,null,android.R.attr.borderlessButtonStyle);
-        forever.setAllCaps(false);
-        forever.setTextColor(Main.RED);
-        forever.setText("Delete permanently…");
+        Dialog dialog=new Dialog(s,R.style.Swipeup);
+        dialog.setContentView(R.layout.deletion);
+        dialog.findViewById(R.id.cancelSelection).setOnClickListener(v->dialog.dismiss());
+        TextView detail=dialog.findViewById(R.id.selectionScope);
+        detail.setText(scope+"\nTap to preview. Uncheck to keep.");
+        TextView count=dialog.findViewById(R.id.selectedCount);
+        TextView bytes=dialog.findViewById(R.id.selectedSize);
+        Button confirm=dialog.findViewById(R.id.commitSelection);
         Runnable update=()->{
-            total.setText(summary(s,selected));
+            long total=0;
+            int videos=0;
+            for(Library item:selected){total+=item.bytes;if(item.video)videos++;}
             int n=selected.size();
-            confirm.setText(n==0?"Keep all":(Library.MODERN?"Move to Trash · ":"Delete permanently · ")+n);
-            forever.setVisibility(n>0&&Library.MODERN?View.VISIBLE:View.GONE);
+            String kind=videos==0?"photo":videos==n?"video":"item";
+            count.setText(n+" "+kind+(n==1?"":"s")+" selected");
+            bytes.setText(size(s,total));
+            dialog.findViewById(R.id.permanence).setVisibility(n==0?View.INVISIBLE:View.VISIBLE);
+            confirm.setText(n==0?"Keep all":"Delete");
+            confirm.setBackground(s.shape(n==0?s.getColor(R.color.teal):Main.RED,28));
         };
         update.run();
-        GridView list=new GridView(s);
-        int columns=Math.min(items.size(),s.getResources().getConfiguration().screenWidthDp<380?2:3);
+        GridView list=dialog.findViewById(R.id.selectedGrid);
+        int columns=Math.min(items.size(),s.getResources().getConfiguration().screenWidthDp>=600?4:2);
         list.setNumColumns(columns);
-        list.setPadding(s.dp(10),0,s.dp(10),0);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return items.size();}
             public Library getItem(int i){return items.get(i);}
             public long getItemId(int i){return i;}
             public View getView(int i,View recycled,ViewGroup parent){
                 Library item=items.get(i);
-                LinearLayout cell=(LinearLayout)recycled;
+                FrameLayout cell=(FrameLayout)recycled;
+                int w=Math.max(1,(parent.getWidth()-s.dp(32+8*(columns-1)))/columns);
+                int h=items.size()==1?Math.min(s.dp(360),w):Math.min(s.dp(210),w*3/4);
                 if(cell==null){
-                    cell=new LinearLayout(s);cell.setOrientation(LinearLayout.VERTICAL);
-                    cell.setPadding(s.dp(3),s.dp(3),s.dp(3),s.dp(6));
+                    cell=new FrameLayout(s);
                     ImageView thumb=new ImageView(s);
                     thumb.setScaleType(items.size()==1?ImageView.ScaleType.FIT_CENTER:ImageView.ScaleType.CENTER_CROP);
-                    thumb.setBackgroundColor(0xffeef4f5);
-                    cell.addView(thumb,-1,s.dp(items.size()==1?190:116));
-                    CheckBox box=new CheckBox(s);box.setTextSize(12);box.setTextColor(Main.INK);
-                    cell.addView(box,-1,s.dp(52));
+                    thumb.setBackground(s.shape(0xffeef4f5,14));
+                    thumb.setClipToOutline(true);
+                    cell.addView(thumb,-1,-1);
+                    CheckBox box=new CheckBox(s);
+                    box.setButtonDrawable(null);
+                    box.setBackground(null);
+                    box.setForeground(s.getDrawable(R.drawable.selection_check));
+                    box.setForegroundGravity(Gravity.CENTER);
+                    cell.addView(box,new FrameLayout.LayoutParams(s.dp(48),s.dp(48),Gravity.TOP|Gravity.RIGHT));
+                    TextView badge=new TextView(s);
+                    badge.setText("▶  Video");badge.setTextColor(Color.WHITE);
+                    badge.setBackground(s.shape(0x990b1a48,8));
+                    badge.setPadding(s.dp(6),s.dp(2),s.dp(6),s.dp(2));
+                    FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
+                    corner.setMargins(s.dp(8),0,0,s.dp(8));cell.addView(badge,corner);
                 }
+                cell.setLayoutParams(new AbsListView.LayoutParams(-1,h));
                 ImageView thumb=(ImageView)cell.getChildAt(0);
                 CheckBox box=(CheckBox)cell.getChildAt(1);
+                cell.getChildAt(2).setVisibility(item.video?View.VISIBLE:View.GONE);
                 box.setOnCheckedChangeListener(null);box.setChecked(selected.contains(item));
-                box.setText((item.video?"▶ ":"")+item.month+"\n"+size(s,item.bytes));
+                box.setContentDescription("Select "+item.name);
+                thumb.setAlpha(box.isChecked()?1f:.45f);
                 box.setOnCheckedChangeListener((v,checked)->{
                     if(checked)selected.add(item);else selected.remove(item);
+                    thumb.setAlpha(checked?1f:.45f);
                     update.run();
                 });
                 thumb.setImageDrawable(null);thumb.setTag(item);
                 thumb.setContentDescription("Preview "+item.name);
                 thumb.setOnClickListener(v->s.startActivity(new Intent(s,Preview.class)
                     .setData(item.uri).putExtra("video",item.video)));
-                int w=s.getResources().getDisplayMetrics().widthPixels/columns;
-                int h=s.dp(items.size()==1?190:116);
                 Main.io.execute(()->{
                     try{
                         Bitmap b=PhotoSource.card(s.getContentResolver(),item,w,h,items.size()!=1);
@@ -126,26 +119,8 @@ final class Selection {
                 return cell;
             }
         });
-        body.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
-        LinearLayout buttons=new LinearLayout(s);
-        Button cancel=new Button(s);cancel.setText("Cancel");
-        buttons.setPadding(s.dp(12),s.dp(6),s.dp(12),s.dp(12));
-        cancel.setBackgroundResource(R.drawable.modes);
-        cancel.setTextColor(Main.INK);cancel.setAllCaps(false);
-        confirm.setBackground(s.shape(0xffffeef0,22));
-        confirm.setAllCaps(false);
-        buttons.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,2);
-        params.leftMargin=s.dp(8);
-        buttons.addView(confirm,params);
-        body.addView(buttons,-1,-2);
-        if(Library.MODERN)body.addView(forever,-1,-2);
-        AlertDialog dialog=new AlertDialog.Builder(s).setTitle("Review deletion").setView(body).create();
-        dialog.show();
-        dialog.getWindow().setLayout(-1,ViewGroup.LayoutParams.WRAP_CONTENT);
-        cancel.setOnClickListener(v->dialog.dismiss());
-        java.util.function.Consumer<Batch.Action> commit=action->{
-            if(s.busy||!s.organize||!dialog.isShowing()){s.notice("Please review again.");return;}
+        confirm.setOnClickListener(v->{
+            if(s.busy||!s.organize||!s.resumed||!dialog.isShowing()){s.notice("Please review again.");return;}
             dialog.dismiss();
             SharedPreferences.Editor edit=s.prefs.edit();
             String history=History.get(s.prefs,true);
@@ -159,16 +134,9 @@ final class Selection {
             Goals.adjust(s.prefs,edit,delta);
             History.save(edit,true,history);edit.apply();
             s.rebuild();
-            if(!selected.isEmpty())s.start(action,new ArrayList<>(selected));
-        };
-        View.OnClickListener askForever=v->{
-            if(s.busy){s.notice("Checking media. Please try again.");return;}
-            permanent(s,new ArrayList<>(selected),scope,()->commit.accept(Batch.Action.PERMANENT));
-        };
-        forever.setOnClickListener(askForever);
-        confirm.setOnClickListener(v->{
-            if(Library.MODERN||selected.isEmpty())commit.accept(Batch.Action.DELETE);
-            else askForever.onClick(v);
+            if(!selected.isEmpty())s.start(Batch.Action.PERMANENT,new ArrayList<>(selected));
         });
+        dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
     }
 }

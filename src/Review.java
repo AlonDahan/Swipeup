@@ -5,9 +5,16 @@ import java.util.*;
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
     static final int FIRST_GOAL=6;
+    static int tier(int count){
+        return count>=500?3:count>=300?2:count>=150?1:0;
+    }
     // Called once per completed goal. Both endpoints are included.
     static int nextGoal(int reached,Random random){
-        int step=reached==FIRST_GOAL?15:6+random.nextInt(10);
+        int step;
+        if(reached==FIRST_GOAL)step=15;
+        else if(reached<150)step=6+random.nextInt(10);
+        else if(reached<300)step=15+random.nextInt(16);
+        else step=30+random.nextInt(21);
         return (int)Math.min(Integer.MAX_VALUE,(long)reached+step);
     }
     // Credit a committed Organize mark, and reverse it if the choice changes.

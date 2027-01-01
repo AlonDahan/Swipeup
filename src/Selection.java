@@ -72,15 +72,18 @@ final class Selection {
             public View getView(int i,View recycled,ViewGroup parent){
                 Library item=items.get(i);
                 FrameLayout cell=(FrameLayout)recycled;
-                int w=Math.max(1,(parent.getWidth()-s.dp(32+8*(columns-1)))/columns);
-                int h=items.size()==1?Math.min(s.dp(360),w):Math.min(s.dp(210),w*3/4);
+                // GridView can measure and recycle the first child before the
+                // parent has a width. Size the thumbnail itself during that pass.
+                int fallback=s.getResources().getDisplayMetrics().widthPixels-s.dp(32+8*(columns-1));
+                int w=list.getColumnWidth()>0?list.getColumnWidth():Math.max(s.dp(80),fallback/columns);
+                int h=items.size()==1?Math.min(s.dp(360),w):Math.max(s.dp(80),Math.min(s.dp(210),w*3/4));
                 if(cell==null){
                     cell=new FrameLayout(s);
                     ImageView thumb=new ImageView(s);
                     thumb.setScaleType(items.size()==1?ImageView.ScaleType.FIT_CENTER:ImageView.ScaleType.CENTER_CROP);
                     thumb.setBackground(s.shape(0xffeef4f5,14));
                     thumb.setClipToOutline(true);
-                    cell.addView(thumb,-1,-1);
+                    cell.addView(thumb,-1,h);
                     CheckBox box=new CheckBox(s);
                     box.setButtonDrawable(null);
                     box.setBackground(null);
@@ -94,8 +97,8 @@ final class Selection {
                     FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
                     corner.setMargins(s.dp(8),0,0,s.dp(8));cell.addView(badge,corner);
                 }
-                cell.setLayoutParams(new AbsListView.LayoutParams(-1,h));
                 ImageView thumb=(ImageView)cell.getChildAt(0);
+                thumb.getLayoutParams().height=h;
                 CheckBox box=(CheckBox)cell.getChildAt(1);
                 cell.getChildAt(2).setVisibility(item.video?View.VISIBLE:View.GONE);
                 box.setOnCheckedChangeListener(null);box.setChecked(selected.contains(item));

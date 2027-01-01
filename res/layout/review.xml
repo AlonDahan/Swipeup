@@ -14,15 +14,11 @@
             android:src="@drawable/gear" android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Settings"/>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-        android:layout_marginHorizontal="16dp" android:baselineAligned="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:layout_marginHorizontal="16dp" android:layout_marginTop="4dp" android:baselineAligned="false"
+        android:padding="4dp" android:background="@drawable/modes">
         <TextView android:id="@+id/backup" style="@style/Tab" android:text="Backup"/>
         <TextView android:id="@+id/organize" style="@style/Tab" android:text="Organize"/>
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="3dp"
-        android:layout_marginHorizontal="16dp" android:importantForAccessibility="no">
-        <View android:id="@+id/backupLine" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
-        <View android:id="@+id/organizeLine" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="66dp"
         android:paddingHorizontal="16dp" android:gravity="center_vertical" android:baselineAligned="false">
@@ -36,7 +32,7 @@
             android:gravity="right|center_vertical" android:autoSizeTextType="uniform"
             android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"/>
         <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="86dp" android:layout_height="12dp" android:indeterminateOnly="false"
+            android:layout_width="86dp" android:layout_height="9dp" android:indeterminateOnly="false"
             android:progressDrawable="@drawable/progress" />
     </LinearLayout>
     <FrameLayout android:id="@+id/deck" android:layout_width="match_parent"
@@ -54,14 +50,14 @@
         android:paddingHorizontal="14dp" android:clipChildren="false" android:clipToPadding="false"
         android:baselineAligned="false"/>
     <LinearLayout android:id="@+id/submit" android:layout_width="match_parent"
-        android:layout_height="60dp" android:layout_marginTop="13dp"
-        android:layout_marginHorizontal="16dp" android:layout_marginBottom="14dp"
+        android:layout_height="56dp" android:layout_marginTop="13dp"
+        android:layout_marginHorizontal="16dp" android:layout_marginBottom="16dp"
         android:gravity="center" android:paddingHorizontal="10dp">
         <ImageView android:id="@+id/submitIcon" android:layout_width="32dp" android:layout_height="32dp"
             android:layout_marginRight="10dp" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/copy" style="@style/Bold" android:layout_width="wrap_content"
             android:layout_height="match_parent" android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="23sp"
+            android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="20sp"
             android:fontFamily="sans-serif-black" android:letterSpacing="-0.02"/>
     </LinearLayout>
 </LinearLayout>

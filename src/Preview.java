@@ -27,7 +27,7 @@ public class Preview extends Activity {
         Button close = new Button(this, null, android.R.attr.borderlessButtonStyle);
         close.setAllCaps(false);
         close.setText("←   Back to review");
-        close.setTextColor(Main.INK);
+        close.setTextColor(getColor(R.color.teal));
         close.setOnClickListener(v -> finish());
         page.addView(close, -2, -2);
         FrameLayout stage = new FrameLayout(this);

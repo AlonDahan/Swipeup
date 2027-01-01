@@ -15,7 +15,6 @@ import static android.Manifest.permission.*;
 
 public class Main extends Activity {
     static final int INK=0xff0B1A48, GREEN=0xff008039, RED=0xffCA1724, GRAY=0xff455071;
-    static final int ORANGE=0xffFF5500;
     View submit;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
@@ -66,13 +65,13 @@ public class Main extends Activity {
         column.setPadding(0,0,0,dp(4));
         column.setOnClickListener(listener);
         column.setFocusable(true);
-        int diameter=dp(Math.min(80,getResources().getConfiguration().screenWidthDp/5));
+        int diameter=dp(Math.min(72,getResources().getConfiguration().screenWidthDp/5));
         ImageView button=new ImageView(this);
         button.setImageResource(icon);
         button.setScaleType(ImageView.ScaleType.CENTER);
-        button.setElevation(dp(6));
+        button.setElevation(dp(4));
         button.setDuplicateParentStateEnabled(true);
-        button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x24ff5500),
+        button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(getColor(R.color.ripple)),
                 shape(Color.WHITE,100),null));
         column.addView(button,diameter,diameter);
         TextView text=new TextView(this);
@@ -81,7 +80,7 @@ public class Main extends Activity {
         text.setTypeface(Typeface.DEFAULT_BOLD);
         text.setText(caption);
         text.setSingleLine();
-        text.setAutoSizeTextTypeUniformWithConfiguration(11,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        text.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         column.addView(text,-1,dp(34));
         row.addView(column,new LinearLayout.LayoutParams(0,-2,1));
         return text;
@@ -108,14 +107,13 @@ public class Main extends Activity {
         });
         setContentView(root);
         ImageView logo=findViewById(R.id.brand);
-        logo.setBackground(shape(ORANGE,10));
+        logo.setBackground(shape(getColor(R.color.aqua),10));
         logo.setClipToOutline(true);
         findViewById(R.id.settings).setOnClickListener(v->settings());
         backup=findViewById(R.id.backup);
         organizeTab=findViewById(R.id.organize);
         backup.setOnClickListener(v->switchMode(false));
         organizeTab.setOnClickListener(v->switchMode(true));
-        styleTabs();
         title=findViewById(R.id.month);
         title.setMaxWidth(dp((int)(getResources().getConfiguration().screenWidthDp*.44f)));
         title.setOnClickListener(v->choose());
@@ -145,6 +143,7 @@ public class Main extends Activity {
         submit=findViewById(R.id.submit);
         submit.setOnClickListener(v->confirm());
         submit.setFocusable(true);
+        styleTabs();
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
@@ -251,21 +250,18 @@ public class Main extends Activity {
                 else cleanupSetting();
             }).show();
     }
-    void tab(TextView tab,int line,String name,boolean active){
-        tab.setSelected(active);
-        tab.setTextColor(active?INK:GRAY);
-        if(active){
-            android.text.SpannableString marked=new android.text.SpannableString("●  "+name);
-            marked.setSpan(new android.text.style.ForegroundColorSpan(ORANGE),0,1,0);
-            marked.setSpan(new android.text.style.RelativeSizeSpan(.78f),0,1,0);
-            tab.setText(marked);
-        }else tab.setText(name);
-        tab.setContentDescription(name);
-        findViewById(line).setBackground(shape(active?ORANGE:0xffE2E6EC,2));
-    }
     void styleTabs(){
-        tab(backup,R.id.backupLine,"Backup",!organize);
-        tab(organizeTab,R.id.organizeLine,"Organize",organize);
+        backup.setSelected(!organize);
+        organizeTab.setSelected(organize);
+        backup.setTextColor(organize?GRAY:INK);
+        organizeTab.setTextColor(organize?INK:GRAY);
+        if(organize){
+            GradientDrawable border=shape(Color.WHITE,22);
+            border.setStroke(dp(2),RED);
+            submit.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x20CA1724),border,null));
+        }else submit.setBackgroundResource(R.drawable.submit);
+        ((ImageView)findViewById(R.id.submitIcon)).setImageResource(organize?R.drawable.trash:R.drawable.upload);
+        copy.setTextColor(organize?RED:INK);
     }
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
@@ -374,11 +370,6 @@ public class Main extends Activity {
         skip.setText(organize?"Mark":"Skip");
         approve.setText(organize?"Keep":"Approve");
         copy.setText((organize?"Review deletion   ·   ":"Back up ")+pending.size());
-        GradientDrawable border=shape(Color.WHITE,17);
-        border.setStroke(dp(3),organize?RED:ORANGE);
-        submit.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x1aff5500),border,null));
-        ((ImageView)findViewById(R.id.submitIcon)).setImageResource(organize?R.drawable.trash:R.drawable.upload);
-        copy.setTextColor(organize?RED:INK);
         submit.setEnabled(!pending.isEmpty());
         submit.setAlpha(pending.isEmpty()?.55f:1);
         ((View)undo.getParent()).setAlpha(prefs.contains(Review.last(organize))?1f:.5f);

@@ -1,10 +1,15 @@
 <resources>
-    <color name="orange">#FF5500</color>
+    <color name="mint">#52F1CE</color>
+    <color name="aqua">#19D3C3</color>
+    <color name="ocean">#0097AD</color>
+    <color name="teal">#007274</color>
+    <color name="mist">#EFF5F6</color>
+    <color name="ripple">#24007478</color>
     <color name="navy">#0B1A48</color>
     <color name="muted">#455071</color>
-    <color name="track">#E2E6EC</color>
+    <color name="track">#DDECEE</color>
     <style name="Swipeup" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#C24200</item>
+        <item name="android:colorAccent">@color/teal</item>
         <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:statusBarColor">#FFFFFF</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
@@ -25,7 +30,7 @@
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:layout_height">match_parent</item>
-        <item name="android:textSize">19sp</item>
-        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:background">@drawable/mode</item>
     </style>
 </resources>

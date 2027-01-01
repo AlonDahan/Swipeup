@@ -4,7 +4,7 @@
     </item>
     <item android:id="@android:id/progress">
         <scale android:scaleWidth="100%" android:scaleGravity="left">
-            <shape><corners android:radius="8dp"/><solid android:color="@color/orange"/></shape>
+            <shape><corners android:radius="8dp"/><gradient android:angle="0" android:startColor="@color/aqua" android:endColor="@color/teal"/></shape>
         </scale>
     </item>
 </layer-list>

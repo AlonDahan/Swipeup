@@ -39,6 +39,14 @@ def find(phrase, tap=False):
 def tap(label):
     find(label,True)
 
+def capture_mode(mode, path):
+    # Confirm the highlighted mode is also exposed to accessibility services.
+    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+    selected = [n.get("text") for n in root.iter("node")
+                if n.get("text") in ("Backup", "Organize") and n.get("selected") == "true"]
+    assert selected == [mode], selected
+    Path(path).write_bytes(subprocess.check_output(["adb","-e","exec-out","screencap","-p"]))
+
 def layout_check():
     nodes = screen()
     print("Review layout:", nodes, flush=True)
@@ -50,7 +58,7 @@ def layout_check():
     assert boxes["Skip"][2] <= boxes["Undo"][0] and boxes["Undo"][2] <= boxes["Approve"][0]
     assert boxes["Undo"][3] <= boxes["Back up 1"][1]
     assert boxes["Backup"][3] < boxes["Undo"][1]
-    Path("build/review.png").write_bytes(subprocess.check_output(["adb","-e","exec-out","screencap","-p"]))
+    capture_mode("Backup", "build/review.png")
 
 def png(num):
     def chunk(tag, data):
@@ -99,6 +107,8 @@ find("2 left")
 assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
 tap("Organize")
 tap("Mark")
+find("Review deletion   ·   1")
+capture_mode("Organize", "build/organize.png")
 tap("Review deletion")
 find("Delete 1 item")
 tap("Cancel")

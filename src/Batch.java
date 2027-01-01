@@ -5,6 +5,7 @@ import android.content.*;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.widget.Toast;
+import android.os.Environment;
 import java.util.*;
 
 /** A batch is an immutable selection, never rebuilt from current UI state after permission prompts. */
@@ -15,6 +16,7 @@ final class Batch {
     final List<Library> selection;
     final ContentResolver resolver;
     final SharedPreferences prefs;
+    final Journal journal;
     static final int REQUEST=104;
     static final int LIMIT=500;
     private int index, done, existing, failed;
@@ -31,12 +33,21 @@ final class Batch {
         this.selection=new ArrayList<>(items);
         resolver=screen.getContentResolver();
         prefs=screen.prefs;
+        journal=new Journal(screen);
         verifyCopies=action==Action.COPY && prefs.getBoolean(Review.CLEANUP,false);
     }
 
     void start(){
         Main.io.execute(()->{
             try{
+                if(!journal.begin(action,selection)){finish("Cannot save operation. Free device storage.");return;}
+                if(action==Action.COPY){
+                    long required=0;
+                    for(Library item:selection)required=Math.addExact(required,item.bytes);
+                    if(!Review.fits(Environment.getExternalStorageDirectory().getUsableSpace(),required)){
+                        finish("Not enough free space for these copies.");return;
+                    }
+                }
                 if(!removing())catalog=Library.scan(screen.getApplicationContext(),prefs);
                 if(Library.MODERN && action!=Action.COPY){
                     List<Uri> uris=new ArrayList<>();
@@ -55,6 +66,7 @@ final class Batch {
     }
 
     private boolean valid(Library x){
+        if(History.conflict(prefs,x.key))return false;
         if(action==Action.CLEANUP){
             return prefs.getBoolean(Review.CLEANUP,false) && prefs.getInt(x.key,0)==Review.EXPORTED
                 && x.safeToRemoveOriginal(resolver,copies.get(x),hashes.get(x));
@@ -86,14 +98,15 @@ final class Batch {
     private void record(Library x){
         SharedPreferences.Editor editor=prefs.edit();
         boolean deleting=removing();
-        String last=Review.last(deleting);
-        if(x.key.equals(prefs.getString(last,"")))editor.remove(last);
+        History.remove(prefs,editor,deleting,x.key);
+        if(action==Action.MOVE||deleting)History.remove(prefs,editor,!deleting,x.key);
         if(deleting){
             editor.remove(Review.key(x.key,true));
         }else{
             editor.putInt(x.key,Review.EXPORTED);
         }
-        editor.apply();
+        editor.commit();
+        journal.record(x.key,true);
     }
 
     private void run(){
@@ -131,14 +144,17 @@ final class Batch {
                     ask(e.getUserAction().getActionIntent());
                     return;
                 }
-                failed++;
-            }catch(Exception e){failed++;}
+                failed++;journal.record(x.key,false);
+            }catch(Exception e){failed++;journal.record(x.key,false);}
             retry=false;
             index++;
         }
         String verb=action==Action.COPY?" copied":action==Action.MOVE?" moved":" deleted";
         String summary=done+verb+(existing>0?" · "+existing+" existing":"")+(failed>0?" · "+failed+" failed":"");
-        if(action==Action.COPY && !copies.isEmpty())offerCleanup(summary);
+        if(action==Action.COPY && !copies.isEmpty()){
+            journal.finish(summary);
+            offerCleanup(summary);
+        }
         else finish(summary);
     }
 
@@ -169,11 +185,19 @@ final class Batch {
         });
     }
 
+    private void messageOnScreen(String message){
+        Toast.makeText(screen,message,Toast.LENGTH_LONG).show();
+    }
     private void finish(String message){
+        if(screen.isDestroyed())return;
+        journal.finish(message);
         screen.runOnUiThread(()->{
             if(screen.isDestroyed())return;
             screen.batch=null;
-            Toast.makeText(screen,message,Toast.LENGTH_LONG).show();
+            if(!removing() && done+existing>0){
+                screen.cloudNotice=true;
+                messageOnScreen(message+" · Local folder only. Check uploads in Google Photos.");
+            }else messageOnScreen(message);
             screen.refresh();
         });
     }

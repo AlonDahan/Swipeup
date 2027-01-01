@@ -20,6 +20,27 @@ public class ReviewTest {
         check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
+        String history="legacy";
+        for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
+        String[] keys=history.split("\n");
+        check(keys.length==20);
+        for(int i=0;i<20;i++)check(keys[i].equals("file"+(27-i)));
+        check(Review.push(history,"file9").split("\n").length==20);
+        for(String key:keys)history=Review.forget(history,key);
+        check(history.isEmpty());
+        check(Review.unfinished(months,"2018-04").equals("2018-05"));
+        check(Review.unfinished(months,"2019-01").equals("2018-12"));
+        check(Review.unfinished(new java.util.TreeSet<>(),"2019-01")==null);
+        for(int i=0;i<=3;i++)for(int j=0;j<=3;j++){
+            check(Review.conflict(i,j)==(i==1 && j==2));
+            check(Review.portable(i,j)==((i==2||i==0) && j<3 && (i+j)>0));
+        }
+        check(!Review.fits(100,101));
+        check(!Review.fits(1024L*1024,1));
+        check(Review.fits(20L*1024*1024,1024*1024));
+        check(Review.burst(20000,10000));
+        check(!Review.burst(20001,10000));
+        check(!Review.burst(0,0));
         for(int width:new int[]{320,720,1080,1440}){
             for(int dir:new int[]{-1,1}){
                 check(Review.release(dir*.99f*width,width,false)==Review.NEW);

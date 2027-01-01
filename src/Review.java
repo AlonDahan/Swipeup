@@ -1,4 +1,5 @@
 package app.swipeup;
+import java.util.*;
 
 /** Persisted backup values are compatible with the original Swipeup builds. */
 final class Review {
@@ -14,6 +15,38 @@ final class Review {
     // Library month keys are ISO year-month strings, independent of UI locale.
     static String adjacent(java.util.NavigableSet<String> months,String current,boolean newer){
         return newer ? months.higher(current) : months.lower(current);
+    }
+
+    static boolean conflict(int organize,int backup){
+        return organize==LEFT && backup==RIGHT;
+    }
+    static String push(String history,String key){
+        LinkedHashSet<String> keys=new LinkedHashSet<>();
+        keys.add(key);
+        for(String old:history.split("\n")){
+            if(keys.size()==20)break;
+            if(!old.isEmpty())keys.add(old);
+        }
+        return String.join("\n",keys);
+    }
+    static String forget(String history,String key){
+        List<String> keys=new ArrayList<>(Arrays.asList(history.split("\n")));
+        keys.remove(key);
+        return String.join("\n",keys);
+    }
+    static String unfinished(NavigableSet<String> open,String month){
+        String next=open.higher(month);
+        return next==null?open.lower(month):next;
+    }
+    static boolean fits(long available,long bytes){
+        return bytes>=0 && available>=bytes && available-bytes>=16L*1024*1024;
+    }
+    static boolean portable(int sort,int backup){
+        return (sort==RIGHT||sort==NEW) && (backup==LEFT||backup==RIGHT||backup==NEW)
+            && (sort!=NEW||backup!=NEW);
+    }
+    static boolean burst(long anchor,long other){
+        return anchor>0 && other>0 && Math.abs(anchor-other)<=10000;
     }
 
     static int release(float dx, int width, boolean released) {

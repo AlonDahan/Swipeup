@@ -40,7 +40,22 @@ public class Main extends Activity {
     };
     ImageView photo;
     TextView label, title, counts, status, undo, copy, skip, approve;
-    List<Library> all=new ArrayList<>(), pending=new ArrayList<>();
+    List<Library> all=new ArrayList<>();
+    final Map<String,Library> byKey=new HashMap<>();
+    final Map<String,LinkedHashSet<Library>> open=new HashMap<>();
+    final Map<String,List<Library>> pending=new TreeMap<>(Collections.reverseOrder());
+    final Set<String> fresh=new HashSet<>();
+    enum Filter { ALL, NEW, KEPT }
+    Filter filter=Filter.ALL;
+    String returnMonth="";
+    boolean cloudNotice,sessionStarted,offeredRecovery;
+    int pendingCount,unseen;
+    final NavigableSet<String> unfinished=new TreeSet<>();
+    final List<Library> missing=new ArrayList<>();
+    final List<Library> conflicts=new ArrayList<>();
+    String stack="";
+    Journal journal;
+    void notice(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
     final NavigableMap<String,List<Library>> months=new TreeMap<>();
     volatile Library current;
     String month;
@@ -93,7 +108,7 @@ public class Main extends Activity {
         page=(LinearLayout)getLayoutInflater().inflate(R.layout.review,null);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         View root=page;
-        if(getResources().getConfiguration().screenHeightDp<550){
+        if(getResources().getConfiguration().screenHeightDp<635){
             ScrollView scroll=new ScrollView(this);
             scroll.addView(page,-1,dp(680));
             root=scroll;
@@ -141,16 +156,25 @@ public class Main extends Activity {
         approve=action(actions,R.drawable.check,"Approve",v->decide(2));
         copy=findViewById(R.id.copy);
         submit=findViewById(R.id.submit);
-        submit.setOnClickListener(v->confirm());
+        submit.setOnClickListener(v->confirm(false));
         submit.setFocusable(true);
         styleTabs();
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("review",0);
+        journal=new Journal(this);
+        if(state!=null){
+            filter=Filter.values()[state.getInt("filter",0)];
+            returnMonth=state.getString("returnMonth","");
+            sessionStarted=true;
+            fresh.addAll(getSharedPreferences("discovery",0).getStringSet("fresh",Collections.emptySet()));
+            cloudNotice=state.getBoolean("cloud",false);
+        }
         // Restore an interrupted activity, but always begin a new session in Organize.
         organize=state==null || state.getBoolean("organize",true);
         month=prefs.getString(Review.key("month",organize),"");
+        if(state!=null)month=state.getString("visibleMonth",month);
         Reminder.schedule(this);
         setupReview();
         gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
@@ -174,7 +198,7 @@ public class Main extends Activity {
                 return true;
             }
         });
-        deck.setOnLongClickListener(v->{preview();return true;});
+        deck.setOnLongClickListener(v->{if(group().size()>1)compare();else preview();return true;});
         deck.setOnTouchListener((v,e)->touch(e));
         deck.setOnClickListener(v->{if(all.isEmpty()&&!busy)access();else preview();});
         if(!prefs.contains("asked")){
@@ -243,12 +267,19 @@ public class Main extends Activity {
         new AlertDialog.Builder(this).setTitle("Settings")
             .setItems(new String[]{"Media access","Monthly reminder","Sync device folders",
                 "Media management · "+state,
-                "Delete originals after Copy · "+(cleanupEnabled()?"On":"Off")},(dialog,i)->{
+                "Delete originals after Copy · "+(cleanupEnabled()?"On":"Off"),
+                "New since last visit","Local copies & Google Photos","Last operation",
+                "Transfer decisions","Check for updates"},(dialog,i)->{
                 if(i==0)access();
                 else if(i==1)reminder();
                 else if(i==2)refresh();
                 else if(i==3)manageMedia();
-                else cleanupSetting();
+                else if(i==4)cleanupSetting();
+                else if(i==5){if(unseen>0)filter(Filter.NEW);else notice("No new unreviewed files in this mode.");}
+                else if(i==6)copies();
+                else if(i==7)operation();
+                else if(i==8)transfer();
+                else openLink("https://github.com/AlonDahan/Swipeup/releases/latest");
             }).show();
     }
     void styleTabs(){
@@ -266,6 +297,7 @@ public class Main extends Activity {
     }
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
+        filter=Filter.ALL;
         organize=mode;
         month=prefs.getString(Review.key("month",mode),month);
         styleTabs();
@@ -275,6 +307,10 @@ public class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         state.putBoolean("organize",organize);
+        state.putInt("filter",filter.ordinal());
+        state.putString("returnMonth",returnMonth);
+        state.putString("visibleMonth",month);
+        state.putBoolean("cloud",cloudNotice);
     }
 
     @Override protected void onResume(){
@@ -282,7 +318,7 @@ public class Main extends Activity {
         resumed=true;
         previewing=false;
         getContentResolver().registerContentObserver(android.net.Uri.parse("content://media"),true,observer);
-        if(batch==null)refresh();
+        if(batch==null&&!busy)refresh();
     }
     @Override protected void onPause(){
         resumed=false;
@@ -293,20 +329,37 @@ public class Main extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==Batch.REQUEST&&batch!=null)batch.result(result==RESULT_OK);
+        if(result!=RESULT_OK||data==null)return;
+        if((request==Transfer.EXPORT||request==Transfer.IMPORT)&&data.getData()!=null)
+            Transfer.run(this,data.getData(),request==Transfer.EXPORT);
+        if(request==305){
+            String key=data.getStringExtra("choice");
+            Library pick=byKey.get(key);
+            if(pick!=null && organize==data.getBooleanExtra("mode",true) && decision(pick)==Review.NEW){
+                previewing=false;
+                chooseItem(pick,Review.RIGHT);
+            }
+        }
     }
     void refresh(){
         if(batch!=null)return;
         busy=true;
         int token=++version;
+        List<Library> previous=all;
         showStatus("Checking device folders…");
         io.execute(()->{
             try{
-                Library.Catalog library=Library.scan(getApplicationContext(),prefs);
+                Library.Catalog library=Library.scan(getApplicationContext(),prefs,previous);
                 runOnUiThread(()->{
                     if(isDestroyed()||version!=token)return;
                     busy=false;
                     all=library.items;
+                    discover();
                     rebuild();
+                    if(journal.interrupted()&&!offeredRecovery&&resumed){
+                        offeredRecovery=true;
+                        operation();
+                    }
                 });
             }catch(RuntimeException error){
                 runOnUiThread(()->{
@@ -318,24 +371,64 @@ public class Main extends Activity {
         });
     }
     int decision(Library x){return prefs.getInt(Review.key(x.key,organize),0);}
-    int remaining(List<Library> entries){
-        int left=0;
-        for(Library x:entries)if(decision(x)==0)left++;
-        return left;
-    }
-    void rebuild(){
-        months.clear();
+    void discover(){
+        SharedPreferences seen=getSharedPreferences("discovery",0);
+        Set<String> last=seen.getStringSet("seen",null);
+        Set<String> now=new HashSet<>();
+        if(!sessionStarted)fresh.clear();
         for(Library x:all){
-            if(!organize&&x.duplicate)continue;
-            months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
+            now.add(x.key);
+            if(last!=null&&!last.contains(x.key))fresh.add(x.key);
         }
-        // Keep completed months in place, even after returning from preview or a rescan.
+        sessionStarted=true;
+        if(last==null||!last.equals(now)){
+            // A temporary loss of access should not reset the baseline.
+            if(!now.isEmpty()||last==null){
+                seen.edit().putStringSet("seen",now).putStringSet("fresh",new HashSet<>(fresh)).apply();
+            }
+        }else if(!fresh.equals(seen.getStringSet("fresh",Collections.emptySet())))
+            seen.edit().putStringSet("fresh",new HashSet<>(fresh)).apply();
+    }
+    int left(String m){return open.containsKey(m)?open.get(m).size():0;}
+    void filter(Filter kind){
+        if(busy||moving||dragging)return;
+        if(kind!=Filter.ALL&&filter==Filter.ALL)returnMonth=month;
+        if(kind==Filter.KEPT){organize=false;styleTabs();}
+        if(kind==Filter.ALL)month=returnMonth;
+        filter=kind;rebuild();
+        if(kind==Filter.NEW&&!unfinished.isEmpty()&&left(month)==0){month=unfinished.last();renderMonth();}
+    }
+    boolean eligible(Library x){return organize||!x.duplicate;}
+    boolean kept(Library x){return prefs.getInt(Review.key(x.key,true),0)==Review.RIGHT&&!x.duplicate;}
+    void rebuild(){
+        months.clear();byKey.clear();open.clear();pending.clear();unfinished.clear();
+        missing.clear();conflicts.clear();
+        pendingCount=0;unseen=0;
+        for(Library x:all){
+            byKey.put(x.key,x);
+            if(x.missing)missing.add(x);
+            if(History.conflict(prefs,x.key))conflicts.add(x);
+            if(!eligible(x))continue;
+            int value=decision(x);
+            if(value==Review.NEW&&fresh.contains(x.key))unseen++;
+            if(filter==Filter.NEW&&!fresh.contains(x.key))continue;
+            if(filter==Filter.KEPT&&!kept(x))continue;
+            months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
+            if(value==Review.NEW){
+                open.computeIfAbsent(x.month,k->new LinkedHashSet<>()).add(x);
+                unfinished.add(x.month);
+            }else if(value==Review.pending(organize)){
+                pending.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
+                pendingCount++;
+            }
+        }
+        stack=History.get(prefs,organize);
         if(months.isEmpty())month="";
         else if(!months.containsKey(month)){
             String nearby=month.isEmpty()?null:months.higherKey(month);
             month=nearby==null?months.lastKey():nearby;
         }
-        render();
+        renderMonth();
     }
     String pretty(String m){return YearMonth.parse(m).format(DateTimeFormatter.ofPattern("MMMM yyyy"));}
     void stepMonth(boolean newer){
@@ -354,43 +447,20 @@ public class Main extends Activity {
     void choose(){
         if(busy||moving||dragging)return;
         if(months.isEmpty()){if(all.isEmpty())access();else refresh();return;}
-        String[] keys=months.descendingKeySet().toArray(new String[0]),names=new String[keys.length];
-        int selected=0;
-        for(int i=0;i<keys.length;i++){
-            names[i]=pretty(keys[i])+"   ·   "+remaining(months.get(keys[i]))+" left";
-            if(keys[i].equals(month))selected=i;
-        }
-        new AlertDialog.Builder(this).setTitle("Choose month").setSingleChoiceItems(names,selected,(d,i)->{
-            d.dismiss();
-            if(months.containsKey(keys[i])){month=keys[i];renderMonth();}
-        }).show();
+        Picker.show(this,month.substring(0,4));
     }
-    void render(){
-        pending.clear();
-        for(List<Library> list:months.descendingMap().values())for(Library x:list){
-            if(decision(x)==Review.pending(organize))pending.add(x);
-        }
-        renderMonth();
-    }
-    // Month navigation never changes the pending batch. Only scan the visible month.
     void renderMonth(){
         moving=false;
         dragging=false;
         status.setTextColor(GRAY);
         card.animate().cancel();
         card.setTranslationX(0);card.setTranslationY(0);card.setRotation(0);
-        current=null;
-        next=null;
-        List<Library> entries=months.getOrDefault(month,Collections.emptyList());
-        int total=entries.size(),left=0;
-        for(Library x:entries){
-            if(decision(x)==Review.NEW){
-                left++;
-                if(current==null)current=x;
-                else if(next==null)next=x;
-            }
-        }
-        if(total>0)prefs.edit().putString(Review.key("month",organize),month).apply();
+        int total=months.getOrDefault(month,Collections.emptyList()).size(),left=left(month);
+        Iterator<Library> it=left==0?Collections.<Library>emptyList().iterator():open.get(month).iterator();
+        current=it.hasNext()?it.next():null;
+        next=it.hasNext()?it.next():null;
+        if(filter==Filter.ALL&&total>0&&!month.equals(prefs.getString(Review.key("month",organize),"")))
+            prefs.edit().putString(Review.key("month",organize),month).apply();
         String text=total==0?"Library":pretty(month);
         title.setContentDescription(text);
         if(total>0 && getResources().getConfiguration().screenWidthDp<360)
@@ -404,10 +474,16 @@ public class Main extends Activity {
         progress.setProgress(total-left);
         skip.setText(organize?"Mark":"Skip");
         approve.setText(organize?"Keep":"Approve");
-        copy.setText((organize?"Review deletion   ·   ":"Back up ")+pending.size());
-        submit.setEnabled(!pending.isEmpty());
-        submit.setAlpha(pending.isEmpty()?.55f:1);
-        ((View)undo.getParent()).setAlpha(prefs.contains(Review.last(organize))?1f:.5f);
+        int here=pending.getOrDefault(month,Collections.emptyList()).size();
+        copy.setText((organize?"Review deletion   ·   ":"Back up ")+here);
+        submit.setEnabled(here>0);
+        submit.setAlpha(here==0?.55f:1);
+        TextView scope=findViewById(R.id.scope);
+        scope.setVisibility(pendingCount>here?View.VISIBLE:View.GONE);
+        scope.setText((pendingCount-here)+" in other months   ·   Review all "+pendingCount);
+        scope.setOnClickListener(v->confirm(true));
+        shortcuts();
+        ((View)undo.getParent()).setAlpha(stack.isEmpty()?.5f:1f);
         ((View)skip.getParent()).setAlpha(current==null?.4f:1f);
         ((View)approve.getParent()).setAlpha(current==null?.4f:1f);
         photo.setImageDrawable(null);
@@ -416,7 +492,7 @@ public class Main extends Activity {
         if(current==null){
             deck.setContentDescription(null);
             label.setText(total>0?"Month complete  ✓":all.isEmpty()?"Tap to choose media":"All caught up  ✓");
-            showStatus(total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
+            showStatus(filter!=Filter.ALL?"Return to all months above":total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
         deck.setContentDescription((current.video?"Video":"Photo")+", "+description(current)+". Tap to preview, swipe left to "+(organize?"mark for deletion":"skip")+" or right to "+(organize?"keep":"approve"));
@@ -483,129 +559,191 @@ public class Main extends Activity {
         }
         return true;
     }
+    void chip(String text,Runnable action){
+        LinearLayout row=findViewById(R.id.shortcuts);
+        TextView tag=new TextView(this);
+        tag.setText(text);tag.setTextColor(getColor(R.color.teal));tag.setTextSize(14);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);tag.setGravity(Gravity.CENTER);
+        tag.setPadding(dp(13),0,dp(13),0);tag.setBackgroundResource(R.drawable.month);
+        tag.setOnClickListener(v->{if(!busy&&!dragging&&!moving)action.run();});
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,dp(36));
+        params.rightMargin=dp(8);row.addView(tag,params);
+    }
+    void shortcuts(){
+        LinearLayout row=findViewById(R.id.shortcuts);row.removeAllViews();
+        if(filter!=Filter.ALL)chip((filter==Filter.NEW?"New":"Kept")+"   ×   All months",()->filter(Filter.ALL));
+        if(!conflicts.isEmpty())chip("Resolve "+conflicts.size()+" conflicts",()->resolve(conflicts.get(0)));
+        if(current==null){
+            String target=Review.unfinished(unfinished,month);
+            if(target!=null)chip("Next · "+pretty(target)+" ("+left(target)+")",()->{month=target;renderMonth();});
+            if(organize&&!month.isEmpty()&&filter==Filter.ALL){
+                int n=0;
+                for(Library item:months.get(month))if(kept(item)&&prefs.getInt(item.key,0)==Review.NEW)n++;
+                if(n>0)chip("Review "+n+" kept for backup",()->filter(Filter.KEPT));
+            }
+        }
+        if(group().size()>1)chip("Compare "+group().size(),this::compare);
+        if(unseen>0&&filter==Filter.ALL)chip(unseen+" new",()->filter(Filter.NEW));
+        if(!missing.isEmpty())chip(missing.size()+" missing locally",this::copies);
+        if(cloudNotice)chip("Local only · Check Photos",this::photos);
+        if(journal.interrupted())chip("Interrupted operation",this::operation);
+        findViewById(R.id.tools).setVisibility(row.getChildCount()>0?View.VISIBLE:View.GONE);
+        findViewById(R.id.tools).scrollTo(0,0);
+    }
+    List<Library> group(){
+        List<Library> result=new ArrayList<>();
+        if(current==null||current.video||!open.containsKey(month))return result;
+        for(Library item:open.get(month)){
+            if(!Review.burst(current.date,item.date)||result.size()==8)break;
+            if(!item.video)result.add(item);
+        }
+        return result;
+    }
+    void compare(){
+        List<Library> group=group();
+        if(group.size()<2||busy||moving||dragging||previewing)return;
+        ArrayList<String> paths=new ArrayList<>(),keys=new ArrayList<>();
+        for(Library x:group){paths.add(x.uri.toString());keys.add(x.key);}
+        previewing=true;
+        startActivityForResult(new Intent(this,Preview.class).setData(current.uri)
+            .putStringArrayListExtra("paths",paths).putStringArrayListExtra("keys",keys)
+            .putExtra("mode",organize),305);
+    }
     void decide(int choice){
         if(moving||busy||dragging||current==null)return;
+        chooseItem(current,choice);
+    }
+    void chooseItem(Library item,int choice){
+        if(choice==Review.pending(organize)&&prefs.getInt(Review.key(item.key,!organize),0)==Review.pending(!organize)){
+            card.animate().translationX(0).translationY(0).setDuration(150);
+            showStatus("");resolve(item);return;
+        }
+        if(open.get(item.month)==null||!open.get(item.month).remove(item))return;
+        stack=Review.push(stack,item.key);
+        prefs.edit().putInt(Review.key(item.key,organize),choice)
+            .putString(Review.last(organize),stack).apply();
+        if(left(item.month)==0)unfinished.remove(item.month);
+        if(fresh.contains(item.key))unseen--;
+        if(choice==Review.pending(organize)){
+            pending.computeIfAbsent(item.month,k->new ArrayList<>()).add(item);
+            pendingCount++;
+        }
+        if(previewing||item!=current||!resumed){renderMonth();return;}
         moving=true;
         int dir=choice==Review.RIGHT?1:-1;
-        prefs.edit().putInt(Review.key(current.key,organize),choice)
-            .putString(Review.last(organize),current.key).apply();
         card.animate().rotation(dir*8).translationX(dir*card.getWidth()*1.2f)
-            .setDuration(180).withEndAction(this::render);
+            .setDuration(180).withEndAction(this::renderMonth);
+    }
+    void resolve(Library item){
+        new AlertDialog.Builder(this).setTitle("Conflicting choices")
+            .setMessage(item.name+"\n"+pretty(item.month)+"\n\nChoose one pending action. Nothing happens until you review and confirm.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Mark for deletion",(d,i)->resolveAs(item,true))
+            .setPositiveButton("Back up instead",(d,i)->resolveAs(item,false)).show();
+    }
+    void resolveAs(Library item,boolean delete){
+        SharedPreferences.Editor edit=prefs.edit();
+        History.remove(prefs,edit,!delete,item.key);
+        History.save(edit,delete,Review.push(History.get(prefs,delete),item.key));
+        edit.putInt(Review.key(item.key,true),delete?Review.LEFT:Review.RIGHT)
+            .putInt(item.key,delete?Review.LEFT:Review.RIGHT).apply();
+        rebuild();
     }
     void undo(){
         if(busy||moving||dragging)return;
-        String latest=Review.last(organize);
-        String key=prefs.getString(latest,"");
-        for(List<Library> list:months.values())for(Library item:list)if(item.key.equals(key)){
-            prefs.edit().remove(Review.key(key,organize)).remove(latest).apply();
-            month=item.month;render();return;
+        for(String key:stack.split("\n")){
+            Library x=byKey.get(key);
+            if(x==null||!eligible(x)||decision(x)==Review.NEW||decision(x)==Review.EXPORTED)continue;
+            stack=Review.forget(stack,key);
+            SharedPreferences.Editor edit=prefs.edit().remove(Review.key(key,organize));
+            History.save(edit,organize,stack);edit.apply();
+            if(!months.getOrDefault(x.month,Collections.emptyList()).contains(x))filter=Filter.ALL;
+            month=x.month;rebuild();return;
         }
         showStatus("No available swipe to undo");
     }
-    void confirm(){
-        if(busy||moving||dragging||pending.isEmpty())return;
-        List<Library> items=new ArrayList<>(pending.subList(0,Math.min(Batch.LIMIT,pending.size())));
-        String scope=pending.size()>items.size()?"First "+items.size()+" of "+pending.size()+" across all months":"All months";
-        if(organize){reviewDeletion(items,scope);return;}
-        long bytes=0;
-        for(Library item:items)bytes+=item.bytes;
-        String size=android.text.format.Formatter.formatFileSize(this,bytes);
-        new AlertDialog.Builder(this).setTitle("Back up "+items.size()+(items.size()==1?" item?":" items?"))
-            .setMessage(scope+" · Swipeup folder\n\nCopy keeps originals in place and uses up to "+size+
-                " more space."+(cleanupEnabled()?" You can delete the original photos after verification.":"")+"\n\nMove changes the folder and keeps one local file in your gallery.\n\nEnable the Swipeup folder in Google Photos. Camera backup may also upload skipped items.")
-            .setNegativeButton("Cancel",null)
-            .setNeutralButton("Copy",(d,i)->start(Batch.Action.COPY,items))
-            .setPositiveButton("Move",(d,i)->start(Batch.Action.MOVE,items)).show();
+    void confirm(boolean allMonths){
+        if(busy||moving||dragging)return;
+        List<Library> chosen=new ArrayList<>();
+        if(allMonths)for(List<Library> items:pending.values())chosen.addAll(items);
+        else chosen.addAll(pending.getOrDefault(month,Collections.emptyList()));
+        if(chosen.isEmpty())return;
+        String scope=allMonths?"All months":pretty(month);
+        if(filter!=Filter.ALL)scope+=" · "+(filter==Filter.NEW?"New only":"Kept only");
+        review(chosen,scope,null);
     }
-    void reviewDeletion(List<Library> items,String scope){
-        Set<Library> selected=new LinkedHashSet<>(items);
-        final Button confirmButton=new Button(this);
-        ListView list=new ListView(this);
-        list.setAdapter(new BaseAdapter(){
-            public int getCount(){return items.size();}
-            public Library getItem(int i){return items.get(i);}
-            public long getItemId(int i){return i;}
-            public View getView(int i,View recycled,ViewGroup parent){
-                Library item=items.get(i);
-                LinearLayout line=(LinearLayout)recycled;
-                if(line==null){
-                    line=new LinearLayout(Main.this);
-                    line.setGravity(Gravity.CENTER_VERTICAL);
-                    line.setPadding(dp(12),dp(6),dp(12),dp(6));
-                    ImageView thumb=new ImageView(Main.this);
-                    thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    line.addView(thumb,dp(62),dp(62));
-                    CheckBox box=new CheckBox(Main.this);
-                    box.setTextColor(INK);
-                    box.setTextSize(13);
-                    box.setMaxLines(3);
-                    line.addView(box,new LinearLayout.LayoutParams(0,-2,1));
-                }
-                ImageView thumb=(ImageView)line.getChildAt(0);
-                CheckBox box=(CheckBox)line.getChildAt(1);
-                box.setOnCheckedChangeListener(null);
-                box.setChecked(selected.contains(item));
-                box.setText(description(item)+"\n"+item.name);
-                box.setOnCheckedChangeListener((v,checked)->{
-                    if(checked)selected.add(item);else selected.remove(item);
-                    updateDeleteLabel(confirmButton,selected);
-                });
-                thumb.setImageDrawable(null);
-                thumb.setTag(item);
-                thumb.setOnClickListener(v->box.toggle());
-                io.execute(()->{
-                    try{
-                        Bitmap b=getContentResolver().loadThumbnail(item.uri,new Size(200,200),null);
-                        runOnUiThread(()->{if(thumb.getTag()==item)thumb.setImageBitmap(b);});
-                    }catch(Exception ignored){}
-                });
-                return line;
-            }
-        });
-        // Show the exact count and consequences on the selection screen itself.
-        LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        TextView warning=new TextView(this);
-        warning.setTextSize(14);
-        warning.setTextColor(INK);
-        warning.setPadding(dp(16),dp(8),dp(16),dp(8));
-        warning.setText(scope+" · Uncheck to keep. "+
-            (Library.MODERN?"Selected files go to Android Trash.":"Permanent deletion on Android 10. This cannot be undone."));
-        body.addView(warning,-1,-2);
-        body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout buttons=new LinearLayout(this);
-        Button cancel=new Button(this);
-        cancel.setText("Cancel");
-        buttons.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));
-        confirmButton.setTextColor(RED);
-        updateDeleteLabel(confirmButton,selected);
-        buttons.addView(confirmButton,new LinearLayout.LayoutParams(0,-2,2));
-        body.addView(buttons,-1,-2);
-        AlertDialog review=new AlertDialog.Builder(this).setTitle("Review deletion").setView(body).create();
-        review.show();
-        review.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*.84f));
-        cancel.setOnClickListener(v->review.dismiss());
-        confirmButton.setOnClickListener(v->{
-            review.dismiss();
-            SharedPreferences.Editor editor=prefs.edit();
-            for(Library item:items)if(!selected.contains(item)){
-                editor.putInt(Review.key(item.key,true),Review.RIGHT);
-            }
-            editor.apply();
-            render();
-            if(selected.isEmpty())return;
-            start(Batch.Action.DELETE,new ArrayList<>(selected));
-        });
-    }
-    void updateDeleteLabel(Button button, Set<Library> chosen){
-        int count=chosen.size();
-        button.setText(count==0?"Keep all":(Library.MODERN?"Delete ":"Delete forever ")+count+(count==1?" item":" items"));
+    void review(List<Library> chosen,String scope,Batch.Action retry){
+        for(Library x:chosen)if(History.conflict(prefs,x.key)){resolve(x);return;}
+        if(chosen.size()>Batch.LIMIT)scope+=" · First "+Batch.LIMIT+" of "+chosen.size();
+        List<Library> items=new ArrayList<>(chosen.subList(0,Math.min(Batch.LIMIT,chosen.size())));
+        if(organize)Selection.deletion(this,items,scope);
+        else Selection.backup(this,items,scope,retry);
     }
     void start(Batch.Action action,List<Library> items){
         if(busy||items.isEmpty()||organize!=(action==Batch.Action.DELETE))return;
+        for(Library item:items)if(History.conflict(prefs,item.key)){resolve(item);return;}
         busy=true;
         showStatus("Processing "+items.size()+" items…");
         batch=new Batch(this,action,items);
         batch.start();
+    }
+    void operation(){
+        String type=journal.action();
+        boolean deletion="DELETE".equals(type);
+        List<Library> remaining=new ArrayList<>();
+        for(String key:journal.unfinished()){
+            Library item=byKey.get(key);
+            if(item!=null && (deletion||!item.duplicate) && !type.equals("CLEANUP")
+                    && prefs.getInt(Review.key(key,deletion),0)==Review.pending(deletion))remaining.add(item);
+        }
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Last operation")
+            .setMessage(journal.report()+(type.equals("CLEANUP")?"\nReview originals individually in Organize.":""))
+            .setNegativeButton("Close",null);
+        if(!remaining.isEmpty())dialog.setPositiveButton("Review "+remaining.size(),(d,i)->{
+            organize=deletion;filter=Filter.ALL;styleTabs();rebuild();
+            review(remaining,"Retry · "+type,Batch.Action.valueOf(type));
+        });
+        dialog.show();
+    }
+    void transfer(){
+        new AlertDialog.Builder(this).setTitle("Transfer decisions")
+            .setMessage("Save a private text file with content fingerprints, Keep, Skip and pending backup choices. No photos, deletion marks or cloud status. Import checks unique matches and keeps your existing choices. Reading videos may take time.")
+            .setNegativeButton("Cancel",null).setNeutralButton("Export",(d,i)->Transfer.pick(this,true))
+            .setPositiveButton("Import",(d,i)->Transfer.pick(this,false)).show();
+    }
+    void openLink(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(ActivityNotFoundException e){notice("No app available to open this link.");}
+    }
+    void photos(){
+        Intent launch=getPackageManager().getLaunchIntentForPackage("com.google.android.apps.photos");
+        if(launch==null){notice("Google Photos is not installed.");return;}
+        cloudNotice=false;
+        try{startActivity(launch);}catch(ActivityNotFoundException e){notice("Open Google Photos to check uploads.");}
+    }
+    void copies(){
+        boolean full=Library.readable(this,false)&&Library.readable(this,true);
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Local copies & Google Photos")
+            .setMessage("Swipeup checks local folders only. Enable folder backup and check uploads in Google Photos. Camera backup may include skipped files.\n\n"+
+                (full?"":"Limited access. Grant full media access to check all local copies.\n")+
+                missing.size()+" previously exported sources without a matching local copy in accessible storage.")
+            .setNegativeButton("Close",null).setPositiveButton("Google Photos",(d,i)->photos());
+        if(!missing.isEmpty())dialog.setNeutralButton("Review missing",(d,i)->{
+            List<Library> list=new ArrayList<>(missing);
+            String[] names=new String[list.size()];
+            for(int j=0;j<names.length;j++)names[j]=list.get(j).name+" · "+pretty(list.get(j).month);
+            new AlertDialog.Builder(this).setTitle("Return to backup review?")
+                .setItems(names,(a,j)->{
+                    Library x=list.get(j);
+                    if(!Library.readable(this,x.video)){notice("Check media access first.");return;}
+                    new AlertDialog.Builder(this).setTitle(x.name)
+                      .setMessage("Return this source to the backup queue? No copy will be made until you approve it.")
+                      .setNegativeButton("Cancel",null).setPositiveButton("Review again",(b,k)->{
+                        prefs.edit().remove(x.key).apply();organize=false;filter=Filter.ALL;month=x.month;
+                        styleTabs();refresh();
+                      }).show();
+                }).show();
+        });
+        dialog.show();
     }
 }

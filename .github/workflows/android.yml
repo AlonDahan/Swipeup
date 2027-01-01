@@ -15,7 +15,7 @@ jobs:
       - run: bash build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: Swipeup
+          name: Swipeup-test
           path: build/Swipeup.apk
           if-no-files-found: error
       - name: Exercise review on a fresh Android 14 emulator
@@ -29,3 +29,6 @@ jobs:
           path: |
             build/review.png
             build/organize.png
+            build/compare.png
+            build/calendar.png
+            build/selection.png

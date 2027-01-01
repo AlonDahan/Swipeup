@@ -1,6 +1,8 @@
 package app.swipeup;
 
 import android.app.Activity;
+import android.content.Intent;
+import java.util.ArrayList;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.Bundle;
@@ -41,6 +43,11 @@ public class Preview extends Activity {
         hint.setPadding(pad,pad,pad,pad);
         page.addView(hint,-1,-2);
         setContentView(page);
+        ArrayList<String> paths=getIntent().getStringArrayListExtra("paths");
+        if(paths!=null && paths.size()>1){
+            comparison(page,stage,paths);
+            return;
+        }
         if (isVideo) {
             if (state != null) {
                 position = state.getInt("position");
@@ -110,11 +117,66 @@ public class Preview extends Activity {
         super.onDestroy();
     }
 
+    private void comparison(LinearLayout page,FrameLayout stage,ArrayList<String> paths){
+        ArrayList<String> keys=getIntent().getStringArrayListExtra("keys");
+        boolean organize=getIntent().getBooleanExtra("mode",true);
+        hint.setText("Taken within 10 seconds · Pinch to zoom both");
+        LinearLayout pair=new LinearLayout(this);
+        stage.addView(pair,-1,-1);
+        Photo[] photos={new Photo(),new Photo()};
+        photos[0].peer=photos[1];photos[1].peer=photos[0];
+        int[] slots={0,1};
+        for(int i=0;i<2;i++){
+            final int side=i;
+            LinearLayout column=new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            pair.addView(column,new LinearLayout.LayoutParams(0,-1,1));
+            Button cycle=new Button(this,null,android.R.attr.borderlessButtonStyle);
+            column.addView(cycle,-1,-2);
+            Photo photo=photos[i];photo.setBackgroundColor(0xffeef5f6);
+            column.addView(photo,new LinearLayout.LayoutParams(-1,0,1));
+            Button choose=new Button(this,null,android.R.attr.borderlessButtonStyle);
+            choose.setText(organize?"Keep this":"Approve this");
+            choose.setOnClickListener(v->{
+                setResult(RESULT_OK,new Intent().putExtra("choice",keys.get(slots[side])).putExtra("mode",organize));
+                finish();
+            });
+            column.addView(choose,-1,-2);
+            Runnable load=()->{
+                int index=slots[side];
+                cycle.setText((index+1)+" / "+paths.size()+(paths.size()>2?"   ›":""));
+                choose.setEnabled(false);
+                photo.setImageDrawable(null);
+                Main.io.execute(()->{
+                    if(isDestroyed()||slots[side]!=index)return;
+                    try{
+                        Bitmap bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),
+                            Uri.parse(paths.get(index))),(decoder,info,src)->{
+                                int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                                float f=Math.max(w,h)/2048f;
+                                if(f>1)decoder.setTargetSize(Math.max(1,(int)(w/f)),Math.max(1,(int)(h/f)));
+                            });
+                        runOnUiThread(()->{
+                            if(!isDestroyed()&&slots[side]==index){photo.setImageBitmap(bitmap);choose.setEnabled(true);}
+                        });
+                    }catch(Exception e){runOnUiThread(()->hint.setText("Photo unavailable"));}
+                });
+            };
+            cycle.setEnabled(paths.size()>2);
+            cycle.setOnClickListener(v->{
+                do{slots[side]=(slots[side]+1)%paths.size();}while(slots[side]==slots[1-side]);
+                load.run();
+            });
+            load.run();
+        }
+    }
+
     private final class Photo extends ImageView {
         private final Matrix transform = new Matrix();
         private final GestureDetector gestures;
         private final ScaleGestureDetector pinch;
         private float zoom=1, x, y;
+        Photo peer;
 
         Photo() {
             super(Preview.this);
@@ -171,6 +233,12 @@ public class Preview extends Activity {
             transform.setScale(scale,scale);
             transform.postTranslate(dx+x,dy+y);
             setImageMatrix(transform);
+            if(peer!=null){
+                Photo other=peer;
+                other.zoom=zoom;
+                other.x=x*other.getWidth()/getWidth();other.y=y*other.getHeight()/getHeight();
+                other.peer=null;other.update();other.peer=this;
+            }
         }
     }
 }

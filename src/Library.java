@@ -15,7 +15,7 @@ class Library {
     Uri uri;
     String key, mime, month, name, path, digest;
     long date, bytes, modified, generation;
-    boolean video, inFolder, duplicate;
+    boolean video, inFolder, duplicate, stored, missing;
 
     static final boolean MODERN = Build.VERSION.SDK_INT>=30;
     static String folder(boolean video){ return video ? "Movies/Swipeup/" : "Pictures/Swipeup/"; }
@@ -28,9 +28,24 @@ class Library {
         final Set<Long> uncertain = new HashSet<>();
     }
 
-    static Catalog scan(Context context, SharedPreferences prefs) {
+    static boolean readable(Context c,boolean video){
+        String permission=Build.VERSION.SDK_INT>=33
+            ?(video?android.Manifest.permission.READ_MEDIA_VIDEO:android.Manifest.permission.READ_MEDIA_IMAGES)
+            :android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        return c.checkSelfPermission(permission)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    static Catalog scan(Context context,SharedPreferences prefs){
+        return scan(context,prefs,Collections.emptyList());
+    }
+
+    // A lightweight pass reconciles removals and grants. Reuse stable metadata only
+    // for the same volume, row, content generation and media type.
+    static Catalog scan(Context context, SharedPreferences prefs,List<Library> prior) {
         Catalog catalog = new Catalog();
         ContentResolver r=context.getContentResolver();
+        Map<Uri,Library> known=new HashMap<>();
+        if(MODERN)for(Library old:prior)known.put(old.uri,old);
         Map<Long,List<Library>> sizes=new HashMap<>();
         String[] columns={_ID,MIME_TYPE,DATE_TAKEN,DATE_ADDED,DATE_MODIFIED,SIZE,RELATIVE_PATH,
                           DISPLAY_NAME,VOLUME_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
@@ -46,6 +61,17 @@ class Library {
                     x.uri=ContentUris.withAppendedId(video?MediaStore.Video.Media.getContentUri(volume)
                             :MediaStore.Images.Media.getContentUri(volume),id);
                     x.video=video;
+                    Library old=known.get(x.uri);
+                    x.generation=rows.getLong(9);
+                    if(old!=null && old.generation==x.generation && old.modified==rows.getLong(4)
+                            && old.bytes==rows.getLong(5) && Objects.equals(old.path,rows.getString(6))
+                            && Objects.equals(old.name,rows.getString(7))){
+                        x.key=old.key; x.mime=old.mime; x.path=old.path; x.name=old.name;
+                        x.date=old.date; x.month=old.month; x.modified=old.modified; x.bytes=old.bytes;
+                        sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
+                        catalog.items.add(x);
+                        continue;
+                    }
                     x.mime=rows.getString(1);
                     x.date=rows.getLong(2);
                     if(x.date<=0)x.date=rows.getLong(3)*1000;
@@ -54,7 +80,6 @@ class Library {
                     x.bytes=rows.getLong(5);
                     x.path=rows.getString(6);
                     x.name=rows.getString(7);
-                    x.generation=rows.getLong(9);
                     x.inFolder=destination(x.path);
                     // Keep v1.0/v1.1 keys, even though write requests need a volume-specific URI.
                     x.key=ContentUris.withAppendedId(base,id)+"-"+x.modified+"-"+x.bytes;
@@ -89,6 +114,13 @@ class Library {
                     best.put(digest,x);
                 }else x.duplicate=true;
             }
+        }
+        boolean images=readable(context,false),videos=readable(context,true);
+        for(Library x:catalog.items){
+            x.stored=x.digest!=null && catalog.stored.contains(x.digest);
+            x.missing=prefs.getInt(x.key,0)==Review.EXPORTED && !x.stored
+                && (x.video?videos:images) && !catalog.uncertain.contains(x.bytes)
+                && (sizes.get(x.bytes).size()==1||x.digest!=null);
         }
         writes.apply();
         catalog.items.sort((a,b)->{

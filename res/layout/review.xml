@@ -59,6 +59,12 @@
             android:layout_margin="16dp" android:paddingVertical="9dp" android:paddingHorizontal="14dp"
             android:textSize="13sp" android:singleLine="false" android:maxLines="2"
             android:accessibilityLiveRegion="polite" android:visibility="gone"/>
+        <TextView android:id="@+id/monthNotice" style="@style/Bold" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top"
+            android:layout_margin="14dp" android:paddingVertical="10dp" android:paddingHorizontal="18dp"
+            android:gravity="center" android:textSize="15sp" android:textColor="#FFFFFF"
+            android:singleLine="false" android:maxLines="3" android:elevation="4dp"
+            android:accessibilityLiveRegion="polite" android:visibility="gone"/>
     </FrameLayout>
     <LinearLayout android:id="@+id/actions" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="-60dp"

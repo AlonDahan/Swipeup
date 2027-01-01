@@ -4,7 +4,6 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.os.Environment;
-import android.util.Size;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
@@ -94,11 +93,13 @@ final class Selection {
                 thumb.setContentDescription("Preview "+item.name);
                 thumb.setOnClickListener(v->s.startActivity(new Intent(s,Preview.class)
                     .setData(item.uri).putExtra("video",item.video)));
+                int w=s.getResources().getDisplayMetrics().widthPixels/columns;
+                int h=s.dp(items.size()==1?190:116);
                 Main.io.execute(()->{
                     try{
-                        Bitmap b=s.getContentResolver().loadThumbnail(item.uri,new Size(360,360),null);
+                        Bitmap b=PhotoSource.card(s.getContentResolver(),item,w,h,items.size()!=1);
                         s.runOnUiThread(()->{if(thumb.getTag()==item)thumb.setImageBitmap(b);});
-                    }catch(Exception ignored){}
+                    }catch(Exception|OutOfMemoryError ignored){}
                 });
                 return cell;
             }

@@ -1,4 +1,5 @@
 """Run only against the disposable CI emulator with synthetic images."""
+import hashlib
 import re
 import struct
 import subprocess
@@ -69,8 +70,16 @@ def layout_check():
 def png(num):
     def chunk(tag, data):
         return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
-    head = struct.pack(">IIBBBBB",500,600,8,2,0,0,0)
-    pixels=(b"\0"+bytes([num*30,160,110])*500)*600
+    if num==4:
+        # One-pixel lines on a 12 MP chart disappear if a thumbnail is stretched.
+        width,height=4096,3072
+        band=(b"\0"+b"\0\0\0\xff\xff\xff"*(width//2))*800
+        edge=(b"\0"+b"\x48\xac\xa1"*width)*1136
+        pixels=edge+band+edge
+    else:
+        width,height=500,600
+        pixels=(b"\0"+bytes([num*30,160,110])*width)*height
+    head = struct.pack(">IIBBBBB",width,height,8,2,0,0,0)
     return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",head)+chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
 
 def seed(num, name):
@@ -114,7 +123,23 @@ if Path("build/previous/build/Swipeup.apk").exists():
     find("4 left")
     tap("Undo")
     find("5 left")
-    print("1.6 upgrade retained history",flush=True)
+    print("1.7 upgrade retained history",flush=True)
+shell("input","tap","540","1050")
+find("Pinch or double-tap")
+tap("1:1")
+for attempt in range(5):
+    time.sleep(.8)
+    raw=subprocess.check_output(["adb","-e","exec-out","screencap"])
+    w,h=struct.unpack_from("<II",raw)
+    offset=len(raw)-w*h*4
+    assert offset in (12,16), (w,h,offset)
+    start=offset+(h//2*w+100)*4
+    row=raw[start:start+800*4:4]
+    count=sum(abs(a-b)>150 for a,b in zip(row,row[1:]))
+    if count>750:break
+assert count>750, count
+print("Native detail verified:",count,"of 799 pixel transitions",flush=True)
+tap("Back to review")
 tap("Compare")
 find("Pinch to zoom both")
 capture("compare")
@@ -133,12 +158,15 @@ find("April 2018")
 tap("Next month, May 2018")
 find("1 left")
 tap("Keep")
-find("Month complete")
-find("Next ·")
+time.sleep(.7)
+capture("transition")
+find("5 left")
 tap("kept for backup")
 find("Approve")
 tap("All months")
 tap("Organize")
+find("5 left")
+tap("Previous month, May 2018")
 find("Month complete")
 tap("Previous month, April 2018")
 tap("Next month, May 2018")
@@ -151,8 +179,10 @@ capture("calendar")
 tap("April 2018")
 find("Next month, May 2018")
 tap("Mark")
-tap("Next month, May 2018")
+find("Previous month, April 2018")
+find("1 left")
 tap("Mark")
+find("5 left")
 tap("Review all 2")
 find("Delete 2 items")
 tap("Cancel")
@@ -165,6 +195,10 @@ find("5 left")
 tap("Backup")
 # Backup remembers May independently after the Keep handoff.
 find("May 2018")
+tap("Skip")
+find("3 left")
+tap("Undo")
+find("1 left")
 tap("Next month")
 find("3 left")
 shell("input","swipe","540","1050","745","1050","600")
@@ -186,6 +220,10 @@ tap("Cancel")
 tap("Back up 1")
 tap("Copy")
 find("2 left")
+original=png(4)
+digest=hashlib.sha256(original).hexdigest()
+assert subprocess.check_output(["adb","-e","exec-out","cat","/sdcard/Pictures/Swipeup/"+digest+".png"])==original
+print("Full resolution copy matches source byte for byte",flush=True)
 assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
 tap("Organize")
 tap("Mark")
@@ -272,7 +310,6 @@ for num, answer in [(6, "Keep originals"),(7, "Delete originals")]:
     assert (("after-copy"+str(num)+".png") in names)==(num==6), names
     assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==num-2
 # Simulate a lost local copy of the kept original on the disposable emulator.
-import hashlib
 digest=hashlib.sha256(png(6)).hexdigest()
 path="/sdcard/Pictures/Swipeup/"+digest+".png"
 assert shell("ls",path)==path

@@ -3,6 +3,7 @@ package app.swipeup;
 import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.graphics.*;
+import android.provider.MediaStore;
 import android.view.*;
 import android.view.animation.OvershootInterpolator;
 import android.widget.*;
@@ -14,25 +15,43 @@ final class Goals {
         REACHED="goals.reached",WINS="goals.wins";
     private static final Random random=new Random();
 
-    // An unfinished second target from 1.9 used a total of 20. Keep all
-    // earned credit and any later goal already drawn on that version.
+    // Earlier releases only credited completed removals. Their pending photo
+    // choices are still stored by MediaStore key, independent of access/filter.
     static void migrate(SharedPreferences prefs){
-        if(prefs.getInt(TARGET,0)==20&&prefs.getInt(PHOTOS,0)<20)
-            prefs.edit().putInt(TARGET,21).apply();
+        final String migrated="goals.marksCounted";
+        if(prefs.getBoolean(migrated,false))return;
+        String prefix=Review.key(MediaStore.Images.Media.EXTERNAL_CONTENT_URI+"/",true);
+        int pending=0;
+        for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
+            if(entry.getKey().startsWith(prefix)&&Integer.valueOf(Review.LEFT).equals(entry.getValue()))pending++;
+        }
+        SharedPreferences.Editor edit=prefs.edit().putBoolean(migrated,true);
+        // Preserve the 1.9 -> 1.9.1 adjustment when upgrading directly.
+        if(prefs.getInt(TARGET,0)==20&&prefs.getInt(PHOTOS,0)<20)edit.putInt(TARGET,21);
+        adjust(prefs,edit,pending);
+        edit.apply();
     }
 
-    // Committed with the successful file decision on the serial media executor.
-    // UI redraws, app launches, cancellations and purges never draw a new goal.
-    static void credit(SharedPreferences prefs,SharedPreferences.Editor edit){
-        int count=prefs.getInt(PHOTOS,0);
-        if(count==Integer.MAX_VALUE)return;
-        edit.putInt(PHOTOS,++count);
+    // Apply once per editor, in the same transaction as the review decisions.
+    // Undo affects the total but never revokes prizes or rerolls the next target.
+    static void adjust(SharedPreferences prefs,SharedPreferences.Editor edit,int delta){
+        if(delta==0)return;
+        int old=prefs.getInt(PHOTOS,0);
+        int count=(int)Math.max(0,Math.min(Integer.MAX_VALUE,(long)old+delta));
+        edit.putInt(PHOTOS,count);
         int goal=prefs.getInt(TARGET,Review.FIRST_GOAL);
-        if(count!=goal)return;
-        int next=Review.nextGoal(goal,random);
-        String wins=prefs.getString(WINS,"");
-        edit.putInt(REACHED,goal).putInt(TARGET,next)
-            .putString(WINS,wins.isEmpty()?String.valueOf(goal):wins+" · "+goal);
+        if(goal==20&&old<20)goal=21;
+        if(count<goal||delta<0)return;
+        StringBuilder wins=new StringBuilder(prefs.getString(WINS,""));
+        // A one-time upgrade can include more than one milestone.
+        int reached;
+        do{
+            reached=goal;
+            if(wins.length()>0)wins.append(" · ");
+            wins.append(reached);
+            goal=Review.nextGoal(reached,random);
+        }while(goal<=count&&goal>reached);
+        edit.putInt(REACHED,reached).putInt(TARGET,goal).putString(WINS,wins.toString());
     }
 
     static void update(Main s){
@@ -40,14 +59,14 @@ final class Goals {
         int target=s.prefs.getInt(TARGET,Review.FIRST_GOAL);
         TextView label=s.findViewById(R.id.goalCount);
         label.setText(count+" / "+target);
-        s.findViewById(R.id.goal).setContentDescription("Photo goals · "+count+" of "+target+" photos cleared");
+        s.findViewById(R.id.goal).setContentDescription("Photo goals · "+count+" of "+target+" photos marked");
         ProgressBar bar=s.findViewById(R.id.goalBar);
         bar.setMax(target);
         bar.setProgress(count,true);
     }
 
     static void celebrate(Main s){
-        if(!s.prefs.getString(WINS,"").isEmpty()){
+        if(s.resumed&&!s.isFinishing()&&!s.isDestroyed()&&!s.prefs.getString(WINS,"").isEmpty()){
             show(s,true);
             s.prefs.edit().remove(WINS).apply();
         }
@@ -101,10 +120,10 @@ final class Goals {
         text(s,body,success?"Success!":"Photo goals",28,Main.INK,true);
         if(success){
             String wins=s.prefs.getString(WINS,"");
-            text(s,body,wins.contains("·")?"Goals reached · "+wins:reached+" photos cleared!",
+            text(s,body,wins.contains("·")?"Goals reached · "+wins:reached+" photos marked!",
                 18,s.getColor(R.color.teal),true);
         }else{
-            text(s,body,"Photos cleared in Organize count across all months. Moving to Trash counts once. Videos and backup cleanup are excluded.",
+            text(s,body,"Swipe left or tap Mark in Organize. Each photo counts immediately, across all months. Undo or keeping a marked photo reduces the count. Videos are excluded.",
                 15,Main.GRAY,false);
         }
         text(s,body,"Next goal  ·  "+count+" / "+target,17,Main.INK,true).setPadding(0,s.dp(18),0,s.dp(8));

@@ -34,6 +34,14 @@ public class ReviewTest {
             check(Review.nextGoal(target,rng)==target+6+draw);
         }
         check(Review.nextGoal(Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
+        check(Review.markDelta(true,false,Review.NEW,Review.LEFT)==1);
+        check(Review.markDelta(true,false,Review.LEFT,Review.LEFT)==0);
+        check(Review.markDelta(true,false,Review.LEFT,Review.NEW)==-1);
+        check(Review.markDelta(true,false,Review.LEFT,Review.RIGHT)==-1);
+        check(Review.markDelta(true,false,Review.NEW,Review.RIGHT)==0);
+        check(Review.markDelta(false,false,Review.NEW,Review.LEFT)==0);
+        check(Review.markDelta(true,true,Review.NEW,Review.LEFT)==0);
+        check(Review.markDelta(true,true,Review.LEFT,Review.NEW)==0);
         String history="legacy";
         for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
         String[] keys=history.split("\n");

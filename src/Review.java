@@ -10,6 +10,11 @@ final class Review {
         int step=reached==FIRST_GOAL?15:6+random.nextInt(10);
         return (int)Math.min(Integer.MAX_VALUE,(long)reached+step);
     }
+    // Credit a committed Organize mark, and reverse it if the choice changes.
+    static int markDelta(boolean organize,boolean video,int before,int after){
+        if(!organize||video)return 0;
+        return (after==LEFT?1:0)-(before==LEFT?1:0);
+    }
     static final String CLEANUP="deleteOriginalsAfterCopy";
     static boolean canOfferCleanup(boolean enabled,boolean video,boolean copied,boolean verified){
         return enabled && !video && copied && verified;

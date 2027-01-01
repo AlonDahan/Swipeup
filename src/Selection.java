@@ -149,10 +149,14 @@ final class Selection {
             dialog.dismiss();
             SharedPreferences.Editor edit=s.prefs.edit();
             String history=History.get(s.prefs,true);
+            int delta=0;
             for(Library item:items)if(!selected.contains(item)){
-                edit.putInt(Review.key(item.key,true),Review.RIGHT);
+                String key=Review.key(item.key,true);
+                delta+=Review.markDelta(true,item.video,s.prefs.getInt(key,Review.NEW),Review.RIGHT);
+                edit.putInt(key,Review.RIGHT);
                 history=Review.forget(history,item.key);
             }
+            Goals.adjust(s.prefs,edit,delta);
             History.save(edit,true,history);edit.apply();
             s.rebuild();
             if(!selected.isEmpty())s.start(action,new ArrayList<>(selected));

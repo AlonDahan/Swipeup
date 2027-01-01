@@ -4,15 +4,11 @@ import java.util.*;
 /** Persisted backup values are compatible with the original Swipeup builds. */
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
-    // First milestones are 6 and 20. Draw uniformly from 7..15, excluding
-    // the preceding step, only when the existing target has been reached.
-    static int drawGoal(int previous,int reached,Random random){
-        if(reached==0)return 6;
-        if(reached==6)return 20;
-        int last=reached-previous;
-        int gap=7+random.nextInt(8);
-        if(gap>=last)gap++;
-        return (int)Math.min(Integer.MAX_VALUE,(long)reached+gap);
+    static final int FIRST_GOAL=6;
+    // Called once per completed goal. Both endpoints are included.
+    static int nextGoal(int reached,Random random){
+        int step=reached==FIRST_GOAL?15:6+random.nextInt(10);
+        return (int)Math.min(Integer.MAX_VALUE,(long)reached+step);
     }
     static final String CLEANUP="deleteOriginalsAfterCopy";
     static boolean canOfferCleanup(boolean enabled,boolean video,boolean copied,boolean verified){

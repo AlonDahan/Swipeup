@@ -20,23 +20,20 @@ public class ReviewTest {
         check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
-        java.util.Set<Integer> gaps=new java.util.HashSet<>();
-        for(int seed=0;seed<10;seed++){
-            java.util.Random random=new java.util.Random(seed);
-            int previous=0,reached=Review.drawGoal(0,0,random);
-            check(reached==6);
-            check(Review.drawGoal(previous,reached,random)==20);
-            for(int level=0;level<1000;level++){
-                int next=Review.drawGoal(previous,reached,random);
-                int gap=next-reached;
-                gaps.add(gap);
-                check(gap>=7&&gap<=15);
-                check(gap!=reached-previous);
-                previous=reached;reached=next;
-            }
+        check(Review.FIRST_GOAL==6);
+        check(Review.nextGoal(6,null)==21);
+        // Both endpoints and repeated gaps are valid. No precomputed sequence.
+        for(int value=0;value<10;value++){
+            final int draw=value;
+            java.util.Random rng=new java.util.Random(){
+                private static final long serialVersionUID=1L;
+                public int nextInt(int bound){check(bound==10);return draw;}
+            };
+            int target=Review.nextGoal(21,rng);
+            check(target==27+draw);
+            check(Review.nextGoal(target,rng)==target+6+draw);
         }
-        check(gaps.size()==9);
-        check(Review.drawGoal(Integer.MAX_VALUE-10,Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
+        check(Review.nextGoal(Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
         String history="legacy";
         for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
         String[] keys=history.split("\n");

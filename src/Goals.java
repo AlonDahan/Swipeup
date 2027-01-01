@@ -14,15 +14,22 @@ final class Goals {
         REACHED="goals.reached",WINS="goals.wins";
     private static final Random random=new Random();
 
+    // An unfinished second target from 1.9 used a total of 20. Keep all
+    // earned credit and any later goal already drawn on that version.
+    static void migrate(SharedPreferences prefs){
+        if(prefs.getInt(TARGET,0)==20&&prefs.getInt(PHOTOS,0)<20)
+            prefs.edit().putInt(TARGET,21).apply();
+    }
+
     // Committed with the successful file decision on the serial media executor.
     // UI redraws, app launches, cancellations and purges never draw a new goal.
     static void credit(SharedPreferences prefs,SharedPreferences.Editor edit){
         int count=prefs.getInt(PHOTOS,0);
         if(count==Integer.MAX_VALUE)return;
         edit.putInt(PHOTOS,++count);
-        int goal=prefs.getInt(TARGET,6);
+        int goal=prefs.getInt(TARGET,Review.FIRST_GOAL);
         if(count!=goal)return;
-        int next=Review.drawGoal(prefs.getInt(REACHED,0),goal,random);
+        int next=Review.nextGoal(goal,random);
         String wins=prefs.getString(WINS,"");
         edit.putInt(REACHED,goal).putInt(TARGET,next)
             .putString(WINS,wins.isEmpty()?String.valueOf(goal):wins+" · "+goal);
@@ -30,7 +37,7 @@ final class Goals {
 
     static void update(Main s){
         int count=s.prefs.getInt(PHOTOS,0);
-        int target=s.prefs.getInt(TARGET,6);
+        int target=s.prefs.getInt(TARGET,Review.FIRST_GOAL);
         TextView label=s.findViewById(R.id.goalCount);
         label.setText(count+" / "+target);
         s.findViewById(R.id.goal).setContentDescription("Photo goals · "+count+" of "+target+" photos cleared");
@@ -58,7 +65,7 @@ final class Goals {
 
     static void show(Main s,boolean success){
         int count=s.prefs.getInt(PHOTOS,0);
-        int target=s.prefs.getInt(TARGET,6);
+        int target=s.prefs.getInt(TARGET,Review.FIRST_GOAL);
         int reached=s.prefs.getInt(REACHED,0);
         Dialog dialog=new Dialog(s);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);

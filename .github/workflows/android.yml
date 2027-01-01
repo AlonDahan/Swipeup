@@ -21,10 +21,10 @@ jobs:
           name: Swipeup-test
           path: build/Swipeup.apk
           if-no-files-found: error
-      - name: Get the 1.8 upgrade fixture
+      - name: Get the 1.9 upgrade fixture
         uses: actions/checkout@v6
         with:
-          ref: 46acaa203e4abbfc4a8e0379459c2b8d68dedae3
+          ref: 26b6a3179012d9634361d4103cfb1a311e112265
           path: build/previous
           persist-credentials: false
       - name: Build the previous package using this run's test identity

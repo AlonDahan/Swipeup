@@ -38,6 +38,7 @@ def find(phrase, tap=False):
                     shell("input","tap",str((x+r)//2),str((y+b)//2))
                 return
     print(shell("logcat", "-b", "crash", "-d")[-1500:])
+    capture("failure")
     raise AssertionError((phrase, nodes))
 
 def tap(label):
@@ -123,6 +124,10 @@ if Path("build/previous/build/Swipeup.apk").exists():
     launch()
     find("4 left")
     find("1 of 6 photos marked")
+    tap("Review deletion")
+    find("Preview sample4")
+    find("Select sample4")
+    tap("Cancel")
     shell("am","force-stop","app.swipeup")
     launch()
     find("1 of 6 photos marked")
@@ -201,6 +206,8 @@ find("5 left")
 find("0 of 6 photos marked")  # two videos
 tap("Review all 2")
 find("2 videos selected")
+find("Preview 2018-04")
+find("Preview 2018-05")
 find("This permanently deletes")
 tap("Cancel")
 tap("Undo")

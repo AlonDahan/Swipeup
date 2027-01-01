@@ -52,3 +52,4 @@ jobs:
             build/permanent.png
             build/transition.png
             build/selection.png
+            build/failure.png

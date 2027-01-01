@@ -220,7 +220,14 @@ time.sleep(1)
 # without granting any access, then start the new review session.
 if any(label.lower()=="deny" for label,_ in screen()):
     tap("Deny")
-launch()
+    time.sleep(2)
+# Wait for Android to finish closing the MediaProvider task before launching.
+shell("input","keyevent","3")
+time.sleep(1)
+print(shell("am","start","-W","-S","-n","app.swipeup/.Main"),flush=True)
+time.sleep(3)
+if any(label=="Home" for label,_ in screen()):
+    launch()
 find("Interrupted")
 assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
 tap("Review 1")

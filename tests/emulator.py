@@ -216,6 +216,10 @@ find("Allow")
 # Stop while Android is waiting for consent. No file should have moved.
 shell("am","force-stop","app.swipeup")
 time.sleep(1)
+# The system MediaProvider prompt can outlive the killed activity. Dismiss it
+# without granting any access, then start the new review session.
+if any(label.lower()=="deny" for label,_ in screen()):
+    tap("Deny")
 launch()
 find("Interrupted")
 assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2

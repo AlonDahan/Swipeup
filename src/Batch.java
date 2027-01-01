@@ -133,11 +133,7 @@ final class Batch {
         History.remove(prefs,editor,deleting,x.key);
         if(action==Action.MOVE||deleting)History.remove(prefs,editor,!deleting,x.key);
         if(deleting){
-            // Only a successful Organize removal contributes. The later PURGE
-            // of the same batch and optional cleanup after Copy earn no credit.
-            if(!x.video&&(action==Action.DELETE||action==Action.PERMANENT)){
-                Goals.credit(prefs,editor);
-            }
+            // Retire the pending choice without changing the mark already earned.
             editor.remove(Review.key(x.key,true));
         }else{
             editor.putInt(x.key,Review.EXPORTED);

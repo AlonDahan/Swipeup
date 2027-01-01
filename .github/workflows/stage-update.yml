@@ -1,0 +1,32 @@
+name: Stage verified APK
+on:
+  push:
+    branches: [signed-updates]
+    paths: ['updates/*.apk']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Check package and signer, then stage in an existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+          apk="updates/Swipeup-$version.apk"
+          bash verify-update.sh "$apk"
+          test "$(gh release view "v$version" --json isDraft --jq .isDraft)" = true
+          gh release upload "v$version" "$apk"
+          sha256sum "$apk"

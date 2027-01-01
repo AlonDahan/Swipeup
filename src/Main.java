@@ -24,7 +24,7 @@ public class Main extends Activity {
     volatile Library next;
     boolean organize, resumed;
     Batch batch;
-    final Map<Library,Batch.Receipt> recentTrash=new LinkedHashMap<>();
+    Goals.Notice goalNotice;
     float downX, downY;
     boolean multiTouch;
     final android.util.LruCache<String,Bitmap> frames=new android.util.LruCache<String,Bitmap>(
@@ -130,9 +130,7 @@ public class Main extends Activity {
         ImageView logo=findViewById(R.id.brand);
         logo.setBackground(shape(getColor(R.color.aqua),10));
         logo.setClipToOutline(true);
-        findViewById(R.id.goal).setOnClickListener(v->{
-            if(!busy&&!moving&&!dragging)Goals.show(this,false);
-        });
+        goalNotice=new Goals.Notice(this);
         findViewById(R.id.settings).setOnClickListener(v->settings());
         backup=findViewById(R.id.backup);
         organizeTab=findViewById(R.id.organize);
@@ -200,6 +198,7 @@ public class Main extends Activity {
                 if(down==null||previewing||multiTouch||now.getPointerCount()!=1)return false;
                 float shift=now.getRawX()-downX;
                 if(!dragging && Math.abs(shift)<Math.abs(now.getRawY()-down.getRawY()))return false;
+                if(!dragging)goalNotice.hide(true);
                 dragging=true;
                 deck.getParent().requestDisallowInterceptTouchEvent(true);
                 // The stationary deck receives touch events. The opaque front card follows
@@ -313,6 +312,7 @@ public class Main extends Activity {
     }
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
+        goalNotice.hide(false);
         clearAdvance();
         filter=Filter.ALL;
         organize=mode;
@@ -339,6 +339,7 @@ public class Main extends Activity {
     }
     @Override protected void onPause(){
         resumed=false;
+        goalNotice.hide(false);
         handler.removeCallbacks(sync);
         getContentResolver().unregisterContentObserver(observer);
         super.onPause();
@@ -467,7 +468,7 @@ public class Main extends Activity {
     void stepMonth(boolean newer){
         if(busy||moving||dragging)return;
         String target=Review.adjacent(months.navigableKeySet(),month,newer);
-        if(target!=null){month=target;renderMonth();}
+        if(target!=null){goalNotice.hide(false);month=target;renderMonth();}
     }
     void updateArrow(int id,boolean newer){
         View arrow=findViewById(id);
@@ -480,6 +481,7 @@ public class Main extends Activity {
     void choose(){
         if(busy||moving||dragging)return;
         if(months.isEmpty()){if(all.isEmpty())access();else refresh();return;}
+        goalNotice.hide(false);
         Picker.show(this,month.substring(0,4));
     }
     private void clearAdvance(){
@@ -654,11 +656,6 @@ public class Main extends Activity {
                     ()->{month=done;filter(Filter.KEPT);});
             }
         }
-        if(organize&&!recentTrash.isEmpty())chip("Last Trash batch · "+recentTrash.size(),()->{
-            List<Library> files=new ArrayList<>(recentTrash.keySet());
-            Selection.permanent(this,files,"Last batch moved to Android Trash",
-                ()->start(Batch.Action.PURGE,files));
-        });
         if(group().size()>1)chip("Compare "+group().size(),this::compare);
         if(unseen>0&&filter==Filter.ALL)chip(unseen+" new",()->filter(Filter.NEW));
         if(!missing.isEmpty())chip(missing.size()+" missing locally",this::copies);
@@ -691,6 +688,7 @@ public class Main extends Activity {
         chooseItem(current,choice);
     }
     void chooseItem(Library item,int choice){
+        goalNotice.hide(true);
         if(choice==Review.pending(organize)&&prefs.getInt(Review.key(item.key,!organize),0)==Review.pending(!organize)){
             card.animate().translationX(0).translationY(0).setDuration(150);
             showStatus("");resolve(item);return;
@@ -739,6 +737,7 @@ public class Main extends Activity {
     }
     void undo(){
         if(busy||moving||dragging)return;
+        goalNotice.hide(true);
         for(String key:stack.split("\n")){
             Library x=byKey.get(key);
             if(x==null||!eligible(x)||decision(x)==Review.NEW||decision(x)==Review.EXPORTED)continue;
@@ -753,6 +752,7 @@ public class Main extends Activity {
     }
     void confirm(boolean allMonths){
         if(busy||moving||dragging)return;
+        goalNotice.hide(false);
         List<Library> chosen=new ArrayList<>();
         if(allMonths)for(List<Library> items:pending.values())chosen.addAll(items);
         else chosen.addAll(pending.getOrDefault(month,Collections.emptyList()));
@@ -790,7 +790,7 @@ public class Main extends Activity {
             .setNegativeButton("Close",null);
         if(!remaining.isEmpty())dialog.setPositiveButton("Review "+remaining.size(),(d,i)->{
             organize=deletion;filter=Filter.ALL;styleTabs();rebuild();
-            review(remaining,"Retry · "+type,Batch.Action.valueOf(type));
+            review(remaining,"Retry · "+type,deletion?Batch.Action.PERMANENT:Batch.Action.valueOf(type));
         });
         dialog.show();
     }

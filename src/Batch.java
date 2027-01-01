@@ -126,7 +126,7 @@ final class Batch {
                     else{
                         if(!x.unchanged(resolver))throw new IllegalStateException();
                         if(action==Action.COPY){
-                            boolean verify=verifyCopies && !x.video;
+                            boolean verify=!x.video;
                             Uri destination=x.copy(resolver,digest,verify);
                             if(Review.canOfferCleanup(verifyCopies,x.video,destination!=null,verify)){
                                 copies.put(x,destination);

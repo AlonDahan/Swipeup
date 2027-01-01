@@ -30,7 +30,15 @@ public class ReviewTest {
         check(history.isEmpty());
         check(Review.unfinished(months,"2018-04").equals("2018-05"));
         check(Review.unfinished(months,"2019-01").equals("2018-12"));
-        check(Review.unfinished(new java.util.TreeSet<>(),"2019-01")==null);
+        java.util.TreeSet<String> queue=new java.util.TreeSet<>();
+        java.util.Collections.addAll(queue,"2023-08","2023-10","2024-01");
+        check(Review.unfinished(queue,"2023-09").equals("2023-10"));
+        queue.remove("2023-10");
+        check(Review.unfinished(queue,"2023-10").equals("2024-01"));
+        queue.remove("2024-01");
+        check(Review.unfinished(queue,"2024-01").equals("2023-08"));
+        queue.clear();
+        check(Review.unfinished(queue,"2023-08")==null);
         for(int i=0;i<=3;i++)for(int j=0;j<=3;j++){
             check(Review.conflict(i,j)==(i==1 && j==2));
             check(Review.portable(i,j)==((i==2||i==0) && j<3 && (i+j)>0));

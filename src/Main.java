@@ -6,7 +6,6 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.view.*;
 import android.widget.*;
-import android.util.Size;
 import java.time.*;
 import java.time.format.*;
 import java.util.*;
@@ -27,7 +26,10 @@ public class Main extends Activity {
     Batch batch;
     float downX, downY;
     boolean multiTouch;
-    final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<>(3);
+    final android.util.LruCache<String,Bitmap> frames=new android.util.LruCache<String,Bitmap>(
+            (int)Math.min(48L*1024*1024,Runtime.getRuntime().maxMemory()/5)){
+        @Override protected int sizeOf(String key,Bitmap frame){return frame.getAllocationByteCount();}
+    };
     final Handler handler=new Handler(Looper.getMainLooper());
     final Runnable sync=()->{
         if(resumed && !this.busy && !this.moving && !this.dragging && !this.previewing && hasWindowFocus())refresh();
@@ -59,7 +61,9 @@ public class Main extends Activity {
     void notice(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
     final NavigableMap<String,List<Library>> months=new TreeMap<>();
     volatile Library current;
-    String month;
+    String month,completedMonth,advancedTo;
+    private TextView monthNotice;
+    private final Runnable hideNotice=()->monthNotice.setVisibility(View.GONE);
     boolean busy, moving;
     GestureDetector gestures;
     boolean dragging, previewing;
@@ -144,10 +148,15 @@ public class Main extends Activity {
         nextLabel=below.findViewById(R.id.date);
         photo=card.findViewById(R.id.media);
         label=card.findViewById(R.id.date);
+        deck.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol||b-t!=ob-ot)loadCards();
+        });
         for(FrameLayout layer:new FrameLayout[]{below,card}){
             layer.findViewById(R.id.shade).setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00051020,0x93051020,0xa0051020,0xffffffff}));
         }
+        monthNotice=findViewById(R.id.monthNotice);
+        monthNotice.setBackground(shape(0xf7082847,20));
         status=findViewById(R.id.status);
         status.setBackground(shape(0xf8ffffff,22));
         status.setElevation(dp(2));
@@ -298,6 +307,7 @@ public class Main extends Activity {
     }
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
+        clearAdvance();
         filter=Filter.ALL;
         organize=mode;
         month=prefs.getString(Review.key("month",mode),month);
@@ -394,6 +404,7 @@ public class Main extends Activity {
     int left(String m){return open.containsKey(m)?open.get(m).size():0;}
     void filter(Filter kind){
         if(busy||moving||dragging)return;
+        clearAdvance();
         if(kind!=Filter.ALL&&filter==Filter.ALL)returnMonth=month;
         if(kind==Filter.KEPT){organize=false;styleTabs();}
         if(kind==Filter.ALL)month=returnMonth;
@@ -451,7 +462,27 @@ public class Main extends Activity {
         if(months.isEmpty()){if(all.isEmpty())access();else refresh();return;}
         Picker.show(this,month.substring(0,4));
     }
+    private void clearAdvance(){
+        completedMonth=advancedTo=null;
+        monthNotice.removeCallbacks(hideNotice);
+        hideNotice.run();
+    }
+    // Advance only after committing the last choice. Browsing and rescanning
+    // must leave a completed month open for review.
+    private void finishChoice(String done){
+        if(!done.equals(month)||left(done)>0){renderMonth();return;}
+        String target=Review.unfinished(unfinished,done);
+        if(target==null){renderMonth();return;}
+        completedMonth=done;
+        month=advancedTo=target;
+        renderMonth();
+        monthNotice.setText(pretty(done)+" complete  ✓\nNow reviewing "+pretty(target));
+        monthNotice.setVisibility(View.VISIBLE);
+        monthNotice.postDelayed(hideNotice,5000);
+    }
     void renderMonth(){
+        if(completedMonth!=null&&(!month.equals(advancedTo)||!months.containsKey(completedMonth)
+            ||left(completedMonth)>0))clearAdvance();
         moving=false;
         dragging=false;
         status.setTextColor(GRAY);
@@ -500,32 +531,42 @@ public class Main extends Activity {
         deck.setContentDescription((current.video?"Video":"Photo")+", "+description(current)+". Tap to preview, swipe left to "+(organize?"mark for deletion":"skip")+" or right to "+(organize?"keep":"approve"));
         label.setText(description(current));
         showStatus("");
-        load(current,photo);
-        if(next!=null){
-            nextLabel.setText("Next   ·   "+description(next));
-            load(next,behind);
-        }
+        loadCards();
+        if(next!=null)nextLabel.setText("Next   ·   "+description(next));
     }
     String description(Library item){
         return (item.video?"▶  Video   ·   ":"")+DateTimeFormatter.ofPattern("MMM d · HH:mm")
             .format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()));
     }
-    void load(Library item,ImageView view){
-        Bitmap cached=thumbnails.get(item.key);
+    private void loadCards(){
+        if(deck.getWidth()<=0||deck.getHeight()<=0)return;
+        if(current!=null)load(current,photo);
+        if(next!=null)load(next,behind);
+    }
+    private void load(Library item,ImageView view){
+        int w=deck.getWidth(),h=deck.getHeight();
+        String key=item.key+"@"+item.generation+":"+w+"x"+h;
+        view.setTag(key);
+        Bitmap cached=frames.get(key);
         if(cached!=null){view.setImageBitmap(cached);return;}
         io.execute(()->{
             if(item!=current&&item!=next)return;
             try{
-                Bitmap b=getContentResolver().loadThumbnail(item.uri,new Size(1080,1440),null);
+                Bitmap b=frames.get(key);
+                if(b==null){
+                    b=PhotoSource.card(getContentResolver(),item,w,h,true);
+                    frames.put(key,b);
+                }
+                Bitmap image=b;
                 runOnUiThread(()->{
-                    if(isDestroyed())return;
-                    thumbnails.put(item.key,b);
-                    if((view==photo?current:next)==item)view.setImageBitmap(b);
+                    if(!isDestroyed()&&key.equals(view.getTag())&&(view==photo?current:next)==item)
+                        view.setImageBitmap(image);
                 });
-            }catch(Exception e){
+            }catch(Exception|OutOfMemoryError e){
                 runOnUiThread(()->{
-                    if(current==item)showStatus("Thumbnail unavailable · Tap to open");
-                    if(next==item)nextLabel.setText("Next thumbnail unavailable");
+                    if(isDestroyed()||!key.equals(view.getTag()))return;
+                    if(current==item)showStatus("Preview unavailable · Tap to open");
+                    if(next==item)nextLabel.setText("Next preview unavailable");
                 });
             }
         });
@@ -539,6 +580,7 @@ public class Main extends Activity {
         if(current==null||busy||moving)return false;
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
+            hideNotice.run();
             downX=e.getRawX();
             downY=e.getRawY();
             multiTouch=false;
@@ -578,10 +620,17 @@ public class Main extends Activity {
         if(current==null){
             String target=Review.unfinished(unfinished,month);
             if(target!=null)chip("Next · "+pretty(target)+" ("+left(target)+")",()->{month=target;renderMonth();});
-            if(organize&&!month.isEmpty()&&filter==Filter.ALL){
+        }
+        String done=current==null?month:completedMonth;
+        if(done!=null&&!done.isEmpty()){
+            int selected=pending.getOrDefault(done,Collections.emptyList()).size();
+            if(!done.equals(month)&&selected>0)
+                chip("‹ "+pretty(done)+" · "+selected+" selected",()->{month=done;renderMonth();});
+            if(organize&&filter==Filter.ALL){
                 int n=0;
-                for(Library item:months.get(month))if(kept(item)&&prefs.getInt(item.key,0)==Review.NEW)n++;
-                if(n>0)chip("Review "+n+" kept for backup",()->filter(Filter.KEPT));
+                for(Library item:months.get(done))if(kept(item)&&prefs.getInt(item.key,0)==Review.NEW)n++;
+                if(n>0)chip("Review "+n+" kept for backup"+(done.equals(month)?"":" · "+pretty(done)),
+                    ()->{month=done;filter(Filter.KEPT);});
             }
         }
         if(group().size()>1)chip("Compare "+group().size(),this::compare);
@@ -621,6 +670,7 @@ public class Main extends Activity {
             showStatus("");resolve(item);return;
         }
         if(open.get(item.month)==null||!open.get(item.month).remove(item))return;
+        clearAdvance();
         stack=Review.push(stack,item.key);
         prefs.edit().putInt(Review.key(item.key,organize),choice)
             .putString(Review.last(organize),stack).apply();
@@ -630,11 +680,11 @@ public class Main extends Activity {
             pending.computeIfAbsent(item.month,k->new ArrayList<>()).add(item);
             pendingCount++;
         }
-        if(previewing||item!=current||!resumed){renderMonth();return;}
+        if(previewing||item!=current||!resumed){finishChoice(item.month);return;}
         moving=true;
         int dir=choice==Review.RIGHT?1:-1;
         card.animate().rotation(dir*8).translationX(dir*card.getWidth()*1.2f)
-            .setDuration(180).withEndAction(this::renderMonth);
+            .setDuration(180).withEndAction(()->finishChoice(item.month));
     }
     void resolve(Library item){
         new AlertDialog.Builder(this).setTitle("Conflicting choices")
@@ -644,12 +694,15 @@ public class Main extends Activity {
             .setPositiveButton("Back up instead",(d,i)->resolveAs(item,false)).show();
     }
     void resolveAs(Library item,boolean delete){
+        boolean last=item.month.equals(month)&&left(month)==1&&decision(item)==Review.NEW;
+        clearAdvance();
         SharedPreferences.Editor edit=prefs.edit();
         History.remove(prefs,edit,!delete,item.key);
         History.save(edit,delete,Review.push(History.get(prefs,delete),item.key));
         edit.putInt(Review.key(item.key,true),delete?Review.LEFT:Review.RIGHT)
             .putInt(item.key,delete?Review.LEFT:Review.RIGHT).apply();
         rebuild();
+        if(last)finishChoice(item.month);
     }
     void undo(){
         if(busy||moving||dragging)return;
@@ -660,7 +713,7 @@ public class Main extends Activity {
             SharedPreferences.Editor edit=prefs.edit().remove(Review.key(key,organize));
             History.save(edit,organize,stack);edit.apply();
             if(!months.getOrDefault(x.month,Collections.emptyList()).contains(x))filter=Filter.ALL;
-            month=x.month;rebuild();return;
+            clearAdvance();month=x.month;rebuild();return;
         }
         showStatus("No available swipe to undo");
     }

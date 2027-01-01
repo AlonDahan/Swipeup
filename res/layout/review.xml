@@ -17,23 +17,33 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
         android:layout_marginHorizontal="16dp" android:layout_marginTop="4dp" android:baselineAligned="false"
         android:padding="4dp" android:background="@drawable/modes">
-        <TextView android:id="@+id/backup" style="@style/Tab" android:text="Backup"/>
         <TextView android:id="@+id/organize" style="@style/Tab" android:text="Organize"/>
+        <TextView android:id="@+id/backup" style="@style/Tab" android:text="Backup"/>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="66dp"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="68dp"
         android:paddingHorizontal="16dp" android:gravity="center_vertical" android:baselineAligned="false">
-        <TextView android:id="@+id/month" style="@style/Bold" android:layout_width="wrap_content"
-            android:layout_height="40dp" android:background="@drawable/month"
-            android:drawableRight="@drawable/down" android:drawablePadding="8dp"
-            android:foreground="?android:attr/selectableItemBackground" android:paddingHorizontal="13dp"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="16sp"/>
-        <TextView android:id="@+id/counts" style="@style/Bold" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="40dp" android:layout_marginHorizontal="10dp"
-            android:gravity="right|center_vertical" android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"/>
-        <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="86dp" android:layout_height="9dp" android:indeterminateOnly="false"
-            android:progressDrawable="@drawable/progress" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="3" android:layout_height="48dp"
+            android:background="@drawable/month" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/earlier" style="@style/MonthArrow"
+                android:rotation="90" android:contentDescription="Previous month"/>
+            <TextView android:id="@+id/month" style="@style/Bold" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="match_parent"
+                android:drawableRight="@drawable/down" android:drawablePadding="3dp"
+                android:foreground="?android:attr/selectableItemBackground"
+                android:accessibilityLiveRegion="polite" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="17sp"/>
+            <ImageButton android:id="@+id/later" style="@style/MonthArrow"
+                android:rotation="-90" android:contentDescription="Next month"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:layout_marginLeft="14dp" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/counts" style="@style/Bold" android:layout_width="match_parent"
+                android:layout_height="24dp" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"/>
+            <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="3dp"
+                android:indeterminateOnly="false" android:progressDrawable="@drawable/progress"/>
+        </LinearLayout>
     </LinearLayout>
     <FrameLayout android:id="@+id/deck" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1">

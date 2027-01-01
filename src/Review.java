@@ -11,6 +11,11 @@ final class Review {
     static String last(boolean organize) { return key("last",organize); }
     static int pending(boolean organize) { return organize ? LEFT : RIGHT; }
 
+    // Library month keys are ISO year-month strings, independent of UI locale.
+    static String adjacent(java.util.NavigableSet<String> months,String current,boolean newer){
+        return newer ? months.higher(current) : months.lower(current);
+    }
+
     static int release(float dx, int width, boolean released) {
         if (!released || width<=0 || Math.abs(dx)<width*.32f) return NEW;
         return dx<0 ? LEFT : RIGHT;

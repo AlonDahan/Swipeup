@@ -41,7 +41,7 @@ public class Main extends Activity {
     ImageView photo;
     TextView label, title, counts, status, undo, copy, skip, approve;
     List<Library> all=new ArrayList<>(), pending=new ArrayList<>();
-    Map<String,List<Library>> months=new LinkedHashMap<>();
+    final NavigableMap<String,List<Library>> months=new TreeMap<>();
     volatile Library current;
     String month;
     boolean busy, moving;
@@ -115,11 +115,11 @@ public class Main extends Activity {
         backup.setOnClickListener(v->switchMode(false));
         organizeTab.setOnClickListener(v->switchMode(true));
         title=findViewById(R.id.month);
-        title.setMaxWidth(dp((int)(getResources().getConfiguration().screenWidthDp*.44f)));
+        findViewById(R.id.earlier).setOnClickListener(v->stepMonth(false));
+        findViewById(R.id.later).setOnClickListener(v->stepMonth(true));
         title.setOnClickListener(v->choose());
         counts=findViewById(R.id.counts);
         progress=findViewById(R.id.progress);
-        progress.getLayoutParams().width=dp(Math.min(108,getResources().getConfiguration().screenWidthDp/5));
         deck=findViewById(R.id.deck);
         card=findViewById(R.id.front);
         below=findViewById(R.id.behind);
@@ -148,7 +148,8 @@ public class Main extends Activity {
     public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("review",0);
-        organize=prefs.getBoolean("organize",false);
+        // Restore an interrupted activity, but always begin a new session in Organize.
+        organize=state==null || state.getBoolean("organize",true);
         month=prefs.getString(Review.key("month",organize),"");
         Reminder.schedule(this);
         setupReview();
@@ -266,10 +267,14 @@ public class Main extends Activity {
     void switchMode(boolean mode){
         if(busy||moving||dragging||organize==mode)return;
         organize=mode;
-        prefs.edit().putBoolean("organize",mode).apply();
         month=prefs.getString(Review.key("month",mode),month);
         styleTabs();
         rebuild();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        state.putBoolean("organize",organize);
     }
 
     @Override protected void onResume(){
@@ -324,45 +329,75 @@ public class Main extends Activity {
             if(!organize&&x.duplicate)continue;
             months.computeIfAbsent(x.month,k->new ArrayList<>()).add(x);
         }
-        if(!months.containsKey(month))month=months.isEmpty()?"":months.keySet().iterator().next();
-        if(!months.isEmpty()&&remaining(months.get(month))==0){
-            for(String m:months.keySet())if(remaining(months.get(m))>0){month=m;break;}
+        // Keep completed months in place, even after returning from preview or a rescan.
+        if(months.isEmpty())month="";
+        else if(!months.containsKey(month)){
+            String nearby=month.isEmpty()?null:months.higherKey(month);
+            month=nearby==null?months.lastKey():nearby;
         }
         render();
     }
     String pretty(String m){return YearMonth.parse(m).format(DateTimeFormatter.ofPattern("MMMM yyyy"));}
+    void stepMonth(boolean newer){
+        if(busy||moving||dragging)return;
+        String target=Review.adjacent(months.navigableKeySet(),month,newer);
+        if(target!=null){month=target;renderMonth();}
+    }
+    void updateArrow(int id,boolean newer){
+        View arrow=findViewById(id);
+        String target=Review.adjacent(months.navigableKeySet(),month,newer);
+        arrow.setEnabled(target!=null);
+        arrow.setAlpha(target==null?.25f:1f);
+        String action=newer?"Next month":"Previous month";
+        arrow.setContentDescription(target==null?action:action+", "+pretty(target));
+    }
     void choose(){
         if(busy||moving||dragging)return;
         if(months.isEmpty()){if(all.isEmpty())access();else refresh();return;}
-        String[] keys=months.keySet().toArray(new String[0]),names=new String[keys.length];
-        for(int i=0;i<keys.length;i++)names[i]=pretty(keys[i])+"   ·   "+remaining(months.get(keys[i]))+" left";
-        new AlertDialog.Builder(this).setTitle("Choose month").setItems(names,(d,i)->{
-            month=keys[i];render();
+        String[] keys=months.descendingKeySet().toArray(new String[0]),names=new String[keys.length];
+        int selected=0;
+        for(int i=0;i<keys.length;i++){
+            names[i]=pretty(keys[i])+"   ·   "+remaining(months.get(keys[i]))+" left";
+            if(keys[i].equals(month))selected=i;
+        }
+        new AlertDialog.Builder(this).setTitle("Choose month").setSingleChoiceItems(names,selected,(d,i)->{
+            d.dismiss();
+            if(months.containsKey(keys[i])){month=keys[i];renderMonth();}
         }).show();
     }
     void render(){
+        pending.clear();
+        for(List<Library> list:months.descendingMap().values())for(Library x:list){
+            if(decision(x)==Review.pending(organize))pending.add(x);
+        }
+        renderMonth();
+    }
+    // Month navigation never changes the pending batch. Only scan the visible month.
+    void renderMonth(){
         moving=false;
         dragging=false;
         status.setTextColor(GRAY);
         card.animate().cancel();
         card.setTranslationX(0);card.setTranslationY(0);card.setRotation(0);
-        pending.clear();
         current=null;
         next=null;
-        int total=0,left=0;
-        for(List<Library> list:months.values())for(Library x:list){
-            int decision=decision(x);
-            if(decision==Review.pending(organize))pending.add(x);
-            if(!month.equals(x.month))continue;
-            total++;
-            if(decision==Review.NEW){
+        List<Library> entries=months.getOrDefault(month,Collections.emptyList());
+        int total=entries.size(),left=0;
+        for(Library x:entries){
+            if(decision(x)==Review.NEW){
                 left++;
                 if(current==null)current=x;
                 else if(next==null)next=x;
             }
         }
         if(total>0)prefs.edit().putString(Review.key("month",organize),month).apply();
-        title.setText(total==0?"Library":pretty(month));
+        String text=total==0?"Library":pretty(month);
+        title.setContentDescription(text);
+        if(total>0 && getResources().getConfiguration().screenWidthDp<360)
+            text=YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMM yyyy"));
+        title.setText(text);
+        updateArrow(R.id.earlier,false);
+        updateArrow(R.id.later,true);
         counts.setText((total-left)+" of "+total);
         counts.setContentDescription(left+" left");
         progress.setMax(Math.max(1,total));

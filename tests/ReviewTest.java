@@ -6,6 +6,20 @@ public class ReviewTest {
         checks++;
     }
     public static void main(String[] args){
+        java.util.TreeSet<String> months=new java.util.TreeSet<>();
+        check(Review.adjacent(months,"",false)==null);
+        check(Review.adjacent(months,"",true)==null);
+        months.add("2018-04");
+        check(Review.adjacent(months,"2018-04",true)==null);
+        check(Review.adjacent(months,"2018-04",false)==null);
+        java.util.Collections.addAll(months,"2018-05","2019-01","2018-12");
+        check("2018-05".equals(Review.adjacent(months,"2018-04",true)));
+        check("2018-04".equals(Review.adjacent(months,"2018-05",false)));
+        check("2018-12".equals(Review.adjacent(months,"2018-05",true)));
+        check("2019-01".equals(Review.adjacent(months,"2018-12",true)));
+        check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
+        check(Review.adjacent(months,"2019-01",true)==null);
+        check(Review.adjacent(months,"2018-04",false)==null);
         for(int width:new int[]{320,720,1080,1440}){
             for(int dir:new int[]{-1,1}){
                 check(Review.release(dir*.99f*width,width,false)==Review.NEW);

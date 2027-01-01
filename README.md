@@ -4,7 +4,9 @@ Swipeup is a native Android 10+ app for reviewing local photos and videos a mont
 
 ## Review at your own pace
 
-Grant media access, then choose **Backup** or **Organize**. Tap the month to see how many items are left in each month. Both modes remember their own decisions, selected month and last swipe. You can close the app mid-month or finish a small batch now and return later.
+New sessions open in **Organize**. Tap **Backup** whenever you want to select files for backup. Returning from preview or rotating the screen keeps your active mode.
+
+Use the **left arrow** for an earlier month and the **right arrow** for a later one. Navigation skips months without eligible media, includes completed months and stops at either end. Tap the month name to jump directly to any month and see how many items are left. Both modes remember their own decisions, selected month and last swipe. You can close the app mid-month or finish a small batch now and return later.
 
 - Tap or hold a card to preview inside Swipeup. Pinch or double-tap photos to zoom. Tap a video for playback controls.
 - Drag a little in either direction to compare with the next photo or video thumbnail. The current card stays full-size under your finger, revealing the next item underneath as you drag. Release before 32% or slide back to the center to cancel. The action applies to the original card only when you release past the threshold.

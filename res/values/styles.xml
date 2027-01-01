@@ -33,4 +33,11 @@
         <item name="android:textSize">17sp</item>
         <item name="android:background">@drawable/mode</item>
     </style>
+    <style name="MonthArrow">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:src">@drawable/down</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:enabled">false</item>
+    </style>
 </resources>

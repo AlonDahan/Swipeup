@@ -15,7 +15,8 @@ final class Selection {
         long bytes=0;
         int videos=0;
         for(Library x:items){bytes+=x.bytes;if(x.video)videos++;}
-        return (items.size()-videos)+" photos · "+videos+" videos · "+size(s,bytes);
+        int photos=items.size()-videos;
+        return photos+(photos==1?" photo":" photos")+" · "+videos+(videos==1?" video":" videos")+" · "+size(s,bytes);
     }
     static void backup(Main s,List<Library> items,String scope,Batch.Action retry){
         long required=0;
@@ -61,7 +62,8 @@ final class Selection {
         };
         update.run();
         GridView list=new GridView(s);
-        list.setNumColumns(s.getResources().getConfiguration().screenWidthDp<380?2:3);
+        int columns=Math.min(items.size(),s.getResources().getConfiguration().screenWidthDp<380?2:3);
+        list.setNumColumns(columns);
         list.setPadding(s.dp(10),0,s.dp(10),0);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return items.size();}
@@ -74,9 +76,9 @@ final class Selection {
                     cell=new LinearLayout(s);cell.setOrientation(LinearLayout.VERTICAL);
                     cell.setPadding(s.dp(3),s.dp(3),s.dp(3),s.dp(6));
                     ImageView thumb=new ImageView(s);
-                    thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    thumb.setScaleType(items.size()==1?ImageView.ScaleType.FIT_CENTER:ImageView.ScaleType.CENTER_CROP);
                     thumb.setBackgroundColor(0xffeef4f5);
-                    cell.addView(thumb,-1,s.dp(116));
+                    cell.addView(thumb,-1,s.dp(items.size()==1?190:116));
                     CheckBox box=new CheckBox(s);box.setTextSize(12);box.setTextColor(Main.INK);
                     cell.addView(box,-1,s.dp(52));
                 }
@@ -101,15 +103,22 @@ final class Selection {
                 return cell;
             }
         });
-        body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        body.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
         LinearLayout buttons=new LinearLayout(s);
         Button cancel=new Button(s);cancel.setText("Cancel");
+        buttons.setPadding(s.dp(12),s.dp(6),s.dp(12),s.dp(12));
+        cancel.setBackgroundResource(R.drawable.modes);
+        cancel.setTextColor(Main.INK);cancel.setAllCaps(false);
+        confirm.setBackground(s.shape(0xffffeef0,22));
+        confirm.setAllCaps(false);
         buttons.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));
-        buttons.addView(confirm,new LinearLayout.LayoutParams(0,-2,2));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,2);
+        params.leftMargin=s.dp(8);
+        buttons.addView(confirm,params);
         body.addView(buttons,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(s).setTitle("Review deletion").setView(body).create();
         dialog.show();
-        dialog.getWindow().setLayout(-1,(int)(s.getResources().getDisplayMetrics().heightPixels*.9f));
+        dialog.getWindow().setLayout(-1,ViewGroup.LayoutParams.WRAP_CONTENT);
         cancel.setOnClickListener(v->dialog.dismiss());
         confirm.setOnClickListener(v->{
             if(s.busy){s.notice("Checking media. Please try again.");return;}

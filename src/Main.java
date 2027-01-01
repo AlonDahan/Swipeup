@@ -587,7 +587,7 @@ public class Main extends Activity {
         if(group().size()>1)chip("Compare "+group().size(),this::compare);
         if(unseen>0&&filter==Filter.ALL)chip(unseen+" new",()->filter(Filter.NEW));
         if(!missing.isEmpty())chip(missing.size()+" missing locally",this::copies);
-        if(cloudNotice)chip("Local only · Check Photos",this::photos);
+        if(cloudNotice)chip("Saved locally · Check Photos",this::photos);
         if(journal.interrupted())chip("Interrupted operation",this::operation);
         findViewById(R.id.tools).setVisibility(row.getChildCount()>0?View.VISIBLE:View.GONE);
         findViewById(R.id.tools).scrollTo(0,0);

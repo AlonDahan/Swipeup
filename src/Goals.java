@@ -2,7 +2,12 @@ package app.swipeup;
 
 import android.content.SharedPreferences;
 import android.provider.MediaStore;
-import android.view.*;
+import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 import java.util.*;
@@ -75,19 +80,21 @@ final class Goals {
     }
 
     static final class Notice {
-        private final View panel;
-        private final TextView next;
+        private final TextView panel;
         private final Runnable timeout=()->hide(true);
         private final int rise;
         Notice(Main s){
             panel=s.findViewById(R.id.goalNotice);
-            next=s.findViewById(R.id.nextGoal);
-            panel.setBackground(s.shape(0xf5091947,19));
             rise=s.dp(32);
         }
         void show(int target){
             hide(false);
-            next.setText("Next goal "+target);
+            // Keep the title and target on one baseline and scale them together.
+            String title="Well done!";
+            SpannableString text=new SpannableString(title+"  ·  Next goal "+target);
+            text.setSpan(new StyleSpan(Typeface.BOLD),0,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new RelativeSizeSpan(1.3125f),0,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            panel.setText(text);
             panel.setAlpha(0);
             panel.setTranslationY(rise);
             panel.setVisibility(View.VISIBLE);

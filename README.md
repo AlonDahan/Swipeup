@@ -19,7 +19,7 @@ Each new session opens in **Organize**. **Backup** remembers its own progress an
 
 ## Deletion
 
-The small trophy in **Organize** tracks photo marks across months and restarts. Each completed left swipe or **Mark** counts immediately. At a milestone a small **Well done!** banner shows the next target. It disappears on its own or on your next swipe. Undo and keeping a marked photo reduce the count without rerolling the target. Videos and Backup decisions do not count.
+The small trophy in **Organize** tracks photo marks across months and restarts. Each completed left swipe or **Mark** counts immediately. At a milestone a gradient banner centered above **Undo** shows **Well done!** and the next target on one line. It disappears on its own or on your next swipe. Undo and keeping a marked photo reduce the count without rerolling the target. Videos and Backup decisions do not count.
 
 Targets start at 6 and 21. The next increment is drawn once at each milestone. Bronze uses 6–15 below 150 marks, silver uses 15–30 from 150, gold uses 30–50 from 300, and crystal keeps 30–50 from 500. Existing targets remain in place until reached.
 

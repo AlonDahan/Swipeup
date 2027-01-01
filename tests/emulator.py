@@ -134,7 +134,7 @@ if Path("build/previous/build/Swipeup.apk").exists():
     tap("Undo")
     find("5 left")
     find("0 of 6 photos marked")
-    print("1.9.2 pending mark credited once on upgrade, Undo reversed it",flush=True)
+    print("1.9.3 pending mark preserved on upgrade, Undo reversed it",flush=True)
 shell("input","tap","540","1050")
 find("Pinch or double-tap")
 tap("1:1")
@@ -393,10 +393,10 @@ shell("input","swipe","540","1050","95","1050","600")
 time.sleep(.55)
 capture("success")
 # Swipe over the banner while it is visible. The next card must be kept.
-shell("input","swipe","180","1440","950","1440","380")
+shell("input","swipe","355","1475","950","1475","380")
 find("6 of 21 photos marked")
 find(f"{before-2} left")  # Mark followed by Keep
-assert not any(label=="Continue" or label=="Well done!" for label,_ in screen())
+assert not any(label=="Continue" or "Well done!" in label for label,_ in screen())
 assert all("goal"+str(n)+".png" in shell("ls","/sdcard/Pictures").splitlines() for n in range(8,12))
 print("Swipe through the non-blocking milestone verified before deletion",flush=True)
 tap("Undo")
@@ -419,6 +419,8 @@ assert not any(label=="Continue" or label=="Photo goals" for label,_ in screen()
 print("Goal, cancellation, no double count and persistence verified",flush=True)
 # From 6, only 15 more photos are required. The next target must survive restart.
 shell("am","force-stop","app.swipeup")
+# Exercise the next banner at 320dp width, preserving the physical pixel size.
+shell("wm","density","540")
 for n in range(12,27):
     seed(n,"goal"+str(n))
 time.sleep(2)
@@ -432,12 +434,20 @@ nodes=screen()
 print("Goal banner",nodes,flush=True)
 target=next(int(re.search(r"21 of (\d+) photos marked",label)[1]) for label,_ in nodes if "21 of " in label and "photos marked" in label)
 assert 27<=target<=36,target
-assert any("Well done!" in label for label,_ in nodes),nodes
-assert any("Next goal "+str(target) in label for label,_ in nodes),nodes
+def bounds_of(text):
+    bounds=next(bounds for label,bounds in nodes if label==text)
+    return list(map(int,re.findall(r"\d+",bounds)))
+left,top,right,bottom=bounds_of(f"Well done!  ·  Next goal {target}")
+ul,ut,ur,_=bounds_of("Undo")
+assert abs((left+right)-(ul+ur))<=4 and bottom<ut, nodes
+assert left>=35 and right<=1045 and 0<bottom-top<200, nodes
+print("Centered single-line goal above Undo at 320dp",flush=True)
 time.sleep(4)
 assert not any("Well done!" in label for label,_ in screen())
 find(f"21 of {target} photos marked")
 shell("am","force-stop","app.swipeup")
+shell("wm","density","reset")
+time.sleep(2)
 launch()
 find(f"21 of {target} photos marked")
 print("Cumulative 6 to 21 to saved random target verified",target,flush=True)

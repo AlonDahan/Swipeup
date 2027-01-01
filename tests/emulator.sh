@@ -15,7 +15,8 @@ config="$ANDROID_AVD_HOME/smoke.avd/config.ini"
 sed -i '/^hw.lcd\./d' "$config"
 printf 'hw.lcd.width=1080\nhw.lcd.height=2160\nhw.lcd.density=420\n' >> "$config"
 sudo chmod 666 /dev/kvm
-emulator -avd smoke -no-window -no-snapshot -no-audio -gpu swiftshader -feature -Vulkan -memory 3072 -no-boot-anim > build/emulator.log 2>&1 &
+# Keep rendering in the guest. Host graphics translation can crash on ColorBuffer release in headless CI.
+emulator -avd smoke -no-window -no-snapshot -no-audio -gpu off -feature -Vulkan -memory 3072 -no-boot-anim > build/emulator.log 2>&1 &
 trap 'tail -20 build/emulator.log; adb -e emu kill || true' EXIT
 sleep 3
 kill -0 $!

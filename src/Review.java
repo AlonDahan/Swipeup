@@ -5,15 +5,30 @@ import java.util.*;
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
     static final String PHOTOS="goals.photos",CELEBRATED="goals.celebrated";
+    private static final int[] FIRST_GOALS={0,6,20,32,47,58,75};
+
+    // Each new target belongs to a 15-photo interval, with a stable offset.
+    // Adjacent offsets differ by at most 5, so gaps always stay within 10–20.
+    private static long goalAt(int level){
+        if(level<FIRST_GOALS.length)return FIRST_GOALS[level];
+        int offset=new Random(7919L*level).nextInt(6)-2;
+        return 75L+15L*(level-6)+offset;
+    }
+    private static int completedLevel(int count){
+        if(count<75){
+            int level=0;
+            while(FIRST_GOALS[level+1]<=count)level++;
+            return level;
+        }
+        // Only the last possible interval needs checking, even for large totals.
+        int level=6+(count-75+2)/15;
+        return goalAt(level)>count?level-1:level;
+    }
     static int nextGoal(int count){
-        for(int goal:new int[]{6,20,50,100,200})if(count<goal)return goal;
-        return (int)Math.min(Integer.MAX_VALUE,500L*(count/500+1));
+        return (int)Math.min(Integer.MAX_VALUE,goalAt(completedLevel(count)+1));
     }
     static int reachedGoal(int count){
-        if(count>=500)return count/500*500;
-        int reached=0;
-        while(nextGoal(reached)<=count)reached=nextGoal(reached);
-        return reached;
+        return (int)goalAt(completedLevel(count));
     }
     static final String CLEANUP="deleteOriginalsAfterCopy";
     static boolean canOfferCleanup(boolean enabled,boolean video,boolean copied,boolean verified){

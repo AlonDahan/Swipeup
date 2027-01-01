@@ -31,7 +31,7 @@ jobs:
           cd build/previous
           bash build.sh
       - name: Exercise review on a fresh Android 14 emulator
-        timeout-minutes: 16
+        timeout-minutes: 20
         run: bash tests/emulator.sh
       - name: Save both review modes from the test emulator
         if: always() && hashFiles('build/*.png') != ''
@@ -44,6 +44,7 @@ jobs:
             build/compare.png
             build/calendar.png
             build/success.png
+            build/second-goal.png
             build/goals.png
             build/launcher.png
             build/appinfo.png

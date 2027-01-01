@@ -382,6 +382,23 @@ find("Completed  ·  6 photos")
 capture("goals")
 tap("Close")
 print("Goal, cancellation, no double count and persistence verified",flush=True)
+# From 6, only 14 more photos are required. The following goal is 32.
+shell("am","force-stop","app.swipeup")
+for n in range(12,26):
+    seed(n,"goal"+str(n))
+time.sleep(2)
+launch()
+find("6 of 20 photos cleared")
+for i in range(14):
+    tap("Mark")
+tap("Review deletion")
+tap("Move to Trash · 14")
+find("Success!")
+find("Next goal  ·  20 / 32")
+capture("second-goal")
+tap("Continue")
+find("20 of 32 photos cleared")
+print("Cumulative 6 to 20 to 32 verified",flush=True)
 # Inspect Android's own rendering of the adaptive launcher icon.
 shell("input","keyevent","3")
 time.sleep(1)

@@ -21,15 +21,27 @@ public class ReviewTest {
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
         int previous=0;
-        for(int threshold:new int[]{6,20,50,100,200,500,1000,1500,2000}){
+        for(int threshold:new int[]{6,20,32,47,58,75}){
             check(Review.nextGoal(previous)==threshold);
             check(Review.nextGoal(threshold-1)==threshold);
             check(Review.reachedGoal(threshold-1)==previous);
             check(Review.reachedGoal(threshold)==threshold);
             previous=threshold;
         }
-        check(Review.reachedGoal(24)==20&&Review.nextGoal(24)==50);
-        check(Review.nextGoal(500000)==500500);
+        check(Review.reachedGoal(24)==20&&Review.nextGoal(24)==32);
+        java.util.Set<Integer> gaps=new java.util.HashSet<>();
+        for(int level=0;level<1000;level++){
+            int next=Review.nextGoal(previous);
+            int gap=next-previous;
+            gaps.add(gap);
+            check(gap>=10&&gap<=20);
+            check(Review.reachedGoal(next-1)==previous&&Review.reachedGoal(next)==next);
+            check(Review.nextGoal(next-1)==next);
+            previous=next;
+        }
+        check(gaps.size()>=8);
+        check(Review.nextGoal(500000)>500000&&Review.nextGoal(500000)<=500020);
+        check(Review.nextGoal(Integer.MAX_VALUE-1)==Integer.MAX_VALUE);
         String history="legacy";
         for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
         String[] keys=history.split("\n");

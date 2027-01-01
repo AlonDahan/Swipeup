@@ -1,6 +1,7 @@
 package app.swipeup;
 
 import android.app.Dialog;
+import android.content.SharedPreferences;
 import android.graphics.*;
 import android.view.*;
 import android.view.animation.OvershootInterpolator;
@@ -9,9 +10,27 @@ import java.util.*;
 
 /** Local, cumulative Organize goals, independent of the active month. */
 final class Goals {
+    private static final String PHOTOS="goals.photos",TARGET="goals.target",
+        REACHED="goals.reached",WINS="goals.wins";
+    private static final Random random=new Random();
+
+    // Committed with the successful file decision on the serial media executor.
+    // UI redraws, app launches, cancellations and purges never draw a new goal.
+    static void credit(SharedPreferences prefs,SharedPreferences.Editor edit){
+        int count=prefs.getInt(PHOTOS,0);
+        if(count==Integer.MAX_VALUE)return;
+        edit.putInt(PHOTOS,++count);
+        int goal=prefs.getInt(TARGET,6);
+        if(count!=goal)return;
+        int next=Review.drawGoal(prefs.getInt(REACHED,0),goal,random);
+        String wins=prefs.getString(WINS,"");
+        edit.putInt(REACHED,goal).putInt(TARGET,next)
+            .putString(WINS,wins.isEmpty()?String.valueOf(goal):wins+" · "+goal);
+    }
+
     static void update(Main s){
-        int count=s.prefs.getInt(Review.PHOTOS,0);
-        int target=Review.nextGoal(count);
+        int count=s.prefs.getInt(PHOTOS,0);
+        int target=s.prefs.getInt(TARGET,6);
         TextView label=s.findViewById(R.id.goalCount);
         label.setText(count+" / "+target);
         s.findViewById(R.id.goal).setContentDescription("Photo goals · "+count+" of "+target+" photos cleared");
@@ -21,10 +40,9 @@ final class Goals {
     }
 
     static void celebrate(Main s){
-        int reached=Review.reachedGoal(s.prefs.getInt(Review.PHOTOS,0));
-        if(reached>s.prefs.getInt(Review.CELEBRATED,0)){
+        if(!s.prefs.getString(WINS,"").isEmpty()){
             show(s,true);
-            s.prefs.edit().putInt(Review.CELEBRATED,reached).apply();
+            s.prefs.edit().remove(WINS).apply();
         }
     }
 
@@ -39,9 +57,9 @@ final class Goals {
     }
 
     static void show(Main s,boolean success){
-        int count=s.prefs.getInt(Review.PHOTOS,0);
-        int target=Review.nextGoal(count);
-        int reached=Review.reachedGoal(count);
+        int count=s.prefs.getInt(PHOTOS,0);
+        int target=s.prefs.getInt(TARGET,6);
+        int reached=s.prefs.getInt(REACHED,0);
         Dialog dialog=new Dialog(s);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView scroll=new ScrollView(s);
@@ -75,12 +93,8 @@ final class Goals {
         }
         text(s,body,success?"Success!":"Photo goals",28,Main.INK,true);
         if(success){
-            List<String> wins=new ArrayList<>();
-            for(int goal=Review.nextGoal(s.prefs.getInt(Review.CELEBRATED,0));goal<=reached;goal=Review.nextGoal(goal)){
-                wins.add(String.valueOf(goal));
-                if(goal==reached)break;
-            }
-            text(s,body,wins.size()==1?reached+" photos cleared!":"Goals reached · "+String.join(" · ",wins),
+            String wins=s.prefs.getString(WINS,"");
+            text(s,body,wins.contains("·")?"Goals reached · "+wins:reached+" photos cleared!",
                 18,s.getColor(R.color.teal),true);
         }else{
             text(s,body,"Photos cleared in Organize count across all months. Moving to Trash counts once. Videos and backup cleanup are excluded.",

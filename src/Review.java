@@ -4,31 +4,15 @@ import java.util.*;
 /** Persisted backup values are compatible with the original Swipeup builds. */
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
-    static final String PHOTOS="goals.photos",CELEBRATED="goals.celebrated";
-    private static final int[] FIRST_GOALS={0,6,20,32,47,58,75};
-
-    // Each new target belongs to a 15-photo interval, with a stable offset.
-    // Adjacent offsets differ by at most 5, so gaps always stay within 10–20.
-    private static long goalAt(int level){
-        if(level<FIRST_GOALS.length)return FIRST_GOALS[level];
-        int offset=new Random(7919L*level).nextInt(6)-2;
-        return 75L+15L*(level-6)+offset;
-    }
-    private static int completedLevel(int count){
-        if(count<75){
-            int level=0;
-            while(FIRST_GOALS[level+1]<=count)level++;
-            return level;
-        }
-        // Only the last possible interval needs checking, even for large totals.
-        int level=6+(count-75+2)/15;
-        return goalAt(level)>count?level-1:level;
-    }
-    static int nextGoal(int count){
-        return (int)Math.min(Integer.MAX_VALUE,goalAt(completedLevel(count)+1));
-    }
-    static int reachedGoal(int count){
-        return (int)goalAt(completedLevel(count));
+    // First milestones are 6 and 20. Draw uniformly from 7..15, excluding
+    // the preceding step, only when the existing target has been reached.
+    static int drawGoal(int previous,int reached,Random random){
+        if(reached==0)return 6;
+        if(reached==6)return 20;
+        int last=reached-previous;
+        int gap=7+random.nextInt(8);
+        if(gap>=last)gap++;
+        return (int)Math.min(Integer.MAX_VALUE,(long)reached+gap);
     }
     static final String CLEANUP="deleteOriginalsAfterCopy";
     static boolean canOfferCleanup(boolean enabled,boolean video,boolean copied,boolean verified){

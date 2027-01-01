@@ -1,0 +1,5 @@
+<!-- Cover the entire adaptive layer, including the area outside the launcher mask. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#59FFD0"
+        android:centerColor="#00C5BE" android:endColor="#004878"/>
+</shape>

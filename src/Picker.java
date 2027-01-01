@@ -23,6 +23,21 @@ final class Picker {
         body.addView(jump,-1,s.dp(52));
         ScrollView scroll=new ScrollView(s);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(s).setView(scroll).setNegativeButton("Close",null).create();
+        LinearLayout ends=new LinearLayout(s);
+        ends.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        body.addView(ends,-1,-2);
+        for(boolean oldest:new boolean[]{false,true}){
+            Button button=new Button(s);
+            button.setAllCaps(false);
+            button.setText(oldest?"Oldest":"Newest");
+            button.setTextSize(16);
+            button.setTextColor(s.getColor(R.color.teal));
+            button.setBackgroundResource(R.drawable.month);
+            button.setOnClickListener(v->{dialog.dismiss();s.jumpToEnd(oldest);});
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+            int gap=s.dp(3);params.setMargins(gap,gap,gap,s.dp(10));
+            ends.addView(button,params);
+        }
         jump.setOnClickListener(v->{
             String[] choices=years.toArray(new String[0]);
             new AlertDialog.Builder(s).setTitle("Choose year").setItems(choices,(d,i)->{

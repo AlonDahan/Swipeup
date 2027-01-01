@@ -176,6 +176,22 @@ class Library {
                 && Objects.equals(name,row.getString(3)) && generation==row.getLong(4);
         }catch(RuntimeException e){return false;}
     }
+    // Only keep a receipt for the exact MediaStore row that we sent to Trash.
+    // Android changes its name and generation when trashing a file. A restore,
+    // edit or second trash operation invalidates the receipt.
+    long trashGeneration(ContentResolver r,boolean trashed,long added){
+        if(!MODERN)return -1;
+        android.os.Bundle args=new android.os.Bundle();
+        args.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED,MediaStore.MATCH_INCLUDE);
+        String[] cols={IS_TRASHED,GENERATION_ADDED,GENERATION_MODIFIED,SIZE,IS_PENDING};
+        try(Cursor c=r.query(uri,cols,args,null)){
+            if(c==null||!c.moveToFirst()||c.getInt(0)!=(trashed?1:0)
+                    ||c.getLong(3)!=bytes||c.getInt(4)!=0)return -1;
+            if(!trashed)return c.getLong(2)==generation?c.getLong(1):-1;
+            return added>=0&&c.getLong(1)==added?c.getLong(2):-1;
+        }catch(RuntimeException inaccessible){return -1;}
+    }
+
     static String stream(ContentResolver r, Uri uri, OutputStream out) throws Exception {
         MessageDigest hash = MessageDigest.getInstance("SHA-256");
         try (InputStream in = r.openInputStream(uri)) {

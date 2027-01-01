@@ -9,7 +9,24 @@
         <TextView style="@style/Bold" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="match_parent" android:paddingLeft="12dp" android:gravity="center_vertical"
             android:textSize="28sp" android:fontFamily="sans-serif-black" android:letterSpacing="-0.035"
-            android:text="Swipeup"/>
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="15sp"
+            android:autoSizeMaxTextSize="28sp" android:text="Swipeup"/>
+        <LinearLayout android:id="@+id/goal" android:layout_width="110dp" android:layout_height="48dp"
+            android:gravity="center_vertical" android:paddingHorizontal="8dp"
+            android:background="@drawable/month" android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp"
+                android:importantForAccessibility="no" android:src="@drawable/trophy"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:layout_marginLeft="5dp">
+                <TextView android:id="@+id/goalCount" style="@style/Bold" android:layout_width="match_parent"
+                    android:layout_height="20dp" android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="15sp"/>
+                <ProgressBar android:id="@+id/goalBar" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="3dp"
+                    android:indeterminateOnly="false" android:progressDrawable="@drawable/progress"/>
+            </LinearLayout>
+        </LinearLayout>
         <ImageButton android:id="@+id/settings" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/gear" android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Settings"/>

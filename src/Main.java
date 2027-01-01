@@ -24,6 +24,7 @@ public class Main extends Activity {
     volatile Library next;
     boolean organize, resumed;
     Batch batch;
+    final Map<Library,Batch.Receipt> recentTrash=new LinkedHashMap<>();
     float downX, downY;
     boolean multiTouch;
     final android.util.LruCache<String,Bitmap> frames=new android.util.LruCache<String,Bitmap>(
@@ -129,6 +130,9 @@ public class Main extends Activity {
         ImageView logo=findViewById(R.id.brand);
         logo.setBackground(shape(getColor(R.color.aqua),10));
         logo.setClipToOutline(true);
+        findViewById(R.id.goal).setOnClickListener(v->{
+            if(!busy&&!moving&&!dragging)Goals.show(this,false);
+        });
         findViewById(R.id.settings).setOnClickListener(v->settings());
         backup=findViewById(R.id.backup);
         organizeTab=findViewById(R.id.organize);
@@ -293,6 +297,7 @@ public class Main extends Activity {
             }).show();
     }
     void styleTabs(){
+        findViewById(R.id.goal).setVisibility(organize?View.VISIBLE:View.GONE);
         backup.setSelected(!organize);
         organizeTab.setSelected(organize);
         backup.setTextColor(organize?GRAY:INK);
@@ -371,7 +376,7 @@ public class Main extends Activity {
                     if(journal.interrupted()&&!offeredRecovery&&resumed){
                         offeredRecovery=true;
                         operation();
-                    }
+                    }else if(resumed&&organize&&!isFinishing())Goals.celebrate(this);
                 });
             }catch(RuntimeException error){
                 runOnUiThread(()->{
@@ -417,7 +422,11 @@ public class Main extends Activity {
         months.clear();byKey.clear();open.clear();pending.clear();unfinished.clear();
         missing.clear();conflicts.clear();
         pendingCount=0;unseen=0;
-        for(Library x:all){
+        // The catalog is newest first. Reverse traversal also changes the order
+        // within each month, without mutating the shared scan or past decisions.
+        boolean oldest=prefs.getBoolean(Review.key("oldestFirst",organize),false);
+        for(int i=0;i<all.size();i++){
+            Library x=all.get(oldest?all.size()-1-i:i);
             byKey.put(x.key,x);
             if(x.missing)missing.add(x);
             if(History.conflict(prefs,x.key))conflicts.add(x);
@@ -435,6 +444,7 @@ public class Main extends Activity {
                 pendingCount++;
             }
         }
+        Goals.update(this);
         stack=History.get(prefs,organize);
         if(months.isEmpty())month="";
         else if(!months.containsKey(month)){
@@ -444,6 +454,15 @@ public class Main extends Activity {
         renderMonth();
     }
     String pretty(String m){return YearMonth.parse(m).format(DateTimeFormatter.ofPattern("MMMM yyyy"));}
+    void jumpToEnd(boolean oldest){
+        if(busy||moving||dragging)return;
+        String target=Review.endMonth(unfinished,months.navigableKeySet(),oldest);
+        if(target==null)return;
+        clearAdvance();
+        prefs.edit().putBoolean(Review.key("oldestFirst",organize),oldest).apply();
+        month=target;
+        rebuild();
+    }
     void stepMonth(boolean newer){
         if(busy||moving||dragging)return;
         String target=Review.adjacent(months.navigableKeySet(),month,newer);
@@ -633,6 +652,11 @@ public class Main extends Activity {
                     ()->{month=done;filter(Filter.KEPT);});
             }
         }
+        if(organize&&!recentTrash.isEmpty())chip("Last Trash batch · "+recentTrash.size(),()->{
+            List<Library> files=new ArrayList<>(recentTrash.keySet());
+            Selection.permanent(this,files,"Last batch moved to Android Trash",
+                ()->start(Batch.Action.PURGE,files));
+        });
         if(group().size()>1)chip("Compare "+group().size(),this::compare);
         if(unseen>0&&filter==Filter.ALL)chip(unseen+" new",()->filter(Filter.NEW));
         if(!missing.isEmpty())chip(missing.size()+" missing locally",this::copies);
@@ -735,7 +759,7 @@ public class Main extends Activity {
         else Selection.backup(this,items,scope,retry);
     }
     void start(Batch.Action action,List<Library> items){
-        if(busy||items.isEmpty()||organize!=(action==Batch.Action.DELETE))return;
+        if(busy||items.isEmpty()||organize!=action.organize())return;
         for(Library item:items)if(History.conflict(prefs,item.key)){resolve(item);return;}
         busy=true;
         showStatus("Processing "+items.size()+" items…");
@@ -744,11 +768,11 @@ public class Main extends Activity {
     }
     void operation(){
         String type=journal.action();
-        boolean deletion="DELETE".equals(type);
+        boolean deletion="DELETE".equals(type)||"PERMANENT".equals(type);
         List<Library> remaining=new ArrayList<>();
         for(String key:journal.unfinished()){
             Library item=byKey.get(key);
-            if(item!=null && (deletion||!item.duplicate) && !type.equals("CLEANUP")
+            if(item!=null && (deletion||!item.duplicate) && !type.equals("CLEANUP") && !type.equals("PURGE")
                     && prefs.getInt(Review.key(key,deletion),0)==Review.pending(deletion))remaining.add(item);
         }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Last operation")

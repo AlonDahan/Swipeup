@@ -14,12 +14,15 @@ def shell(*args):
     return adb("shell", *args)
 
 def screen():
-    shell("uiautomator", "dump", "/sdcard/ui.xml")
+    result=shell("uiautomator", "dump", "/sdcard/ui.xml")
+    if "error:" in result.lower():
+        raise ET.ParseError("No fresh accessibility tree")
     root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
     return [(label, n.get("bounds")) for n in root.iter("node")
             for label in (n.get("text"),n.get("content-desc")) if label]
 
 def find(phrase, tap=False):
+    nodes=[]
     for _ in range(5):
         time.sleep(.45)
         try:
@@ -160,6 +163,9 @@ tap("Next month, May 2018")
 tap("Next month")
 find("5 left")
 tap("Backup")
+# Backup remembers May independently after the Keep handoff.
+find("May 2018")
+tap("Next month")
 find("3 left")
 shell("input","swipe","540","1050","745","1050","600")
 find("3 left")

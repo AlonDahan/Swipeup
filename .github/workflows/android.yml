@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 16
         run: bash tests/emulator.sh
       - name: Save both review modes from the test emulator
-        if: always() && hashFiles('build/review.png') != ''
+        if: always() && hashFiles('build/*.png') != ''
         uses: actions/upload-artifact@v6
         with:
           name: Review-screen

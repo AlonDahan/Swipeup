@@ -26,6 +26,9 @@ for i in {1..90}; do
   sleep 2
 done
 adb -e shell input keyevent 82
+for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb -e shell settings put global "$animation" 0
+done
 initial=build/Swipeup.apk
 if test -f build/previous/build/Swipeup.apk; then initial=build/previous/build/Swipeup.apk; fi
 adb -e install -g "$initial"

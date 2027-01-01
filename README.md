@@ -1,48 +1,54 @@
 # Swipeup
 
-Swipeup is a native Android 10+ app for reviewing local photos and videos a month at a time. It has no network permission, tracking, ads, subscriptions or custom server.
+Swipeup is a native Android 10+ app for organizing and staging local photos and videos. It does not have Internet permission. There are no ads, accounts, subscriptions or custom servers. Google Photos and your browser open only on request.
+
+## Install or update
+
+Download the APK from [Releases](https://github.com/AlonDahan/Swipeup/releases/latest). **Settings → Check for updates** opens that page. Update in place to retain your local history. Android requires a matching signing certificate. The public release certificate matches the direct 1.6 download. A temporary CI test build may have a different signature. Do not uninstall to work around a signature mismatch without preserving your history first.
 
 ## Review at your own pace
 
-New sessions open in **Organize**. Tap **Backup** whenever you want to select files for backup. Returning from preview or rotating the screen keeps your active mode.
+Each new session opens in **Organize**. **Backup** remembers its own progress and month. Left and right month arrows move earlier and later through available months, including completed ones. Tap the month for the year grid, then the year to jump to another year. When a month is complete, **Next** offers the next later unfinished month, then an earlier one when necessary.
 
-Use the **left arrow** for an earlier month and the **right arrow** for a later one. Navigation skips months without eligible media, includes completed months and stops at either end. Tap the month name to jump directly to any month and see how many items are left. Both modes remember their own decisions, selected month and last swipe. You can close the app mid-month or finish a small batch now and return later.
+- In **Organize**, swipe right to keep or left to mark for deletion. **Backup** uses right to approve and left to skip. Drag slightly to compare with the next card. Release before 32% of the card width to cancel.
+- **Undo** reverses up to 20 recent choices per mode, including across months and restarts. File operations are not undoable here.
+- Tap a card to preview it. Pinch or double-tap to zoom photos. Tap a video for playback controls. If there are multiple unreviewed photos within ten seconds of the current photo, **Compare** or long-press to view up to eight. Tap the numbers to cycle through pairs, then pan or zoom either photo to adjust both. This groups by timestamp, not by face or image recognition. Choosing one keeps or approves just that photo. Others remain undecided.
+- **New** shows unreviewed files first seen since the previous session, including files captured long ago. The first scan establishes a baseline. Newly granted access or edited items may count as new. **All months** exits the filter.
+- After completing an Organize month, **Review kept for backup** opens eligible kept items for that month. No automatic backup. Existing copies, duplicates and previously decided items stay out of the queue.
+- The primary button operates on the displayed month. A separate **Review all** link includes the other months in the current filter. Batches contain at most 500 items. Review the scope, count and size before confirming. If an item is both marked and approved, choose which pending action to retain. A further confirmation is still required.
 
-- Tap or hold a card to preview inside Swipeup. Pinch or double-tap photos to zoom. Tap a video for playback controls.
-- Drag a little in either direction to compare with the next photo or video thumbnail. The current card stays full-size under your finger, revealing the next item underneath as you drag. Release before 32% or slide back to the center to cancel. The action applies to the original card only when you release past the threshold.
-- **Undo** reverses the latest available swipe in the current mode. It cannot reverse file operations.
-- **Settings** includes media access, the monthly reminder and manual device folder sync. Grant access to all photos and videos for the most complete duplicate detection. Allow notifications for reminders at 19:00 local time on the last day of each month. Android may delay delivery without Alarms & reminders access or while force stopped.
+## Deletion
 
-## Backup
+Tap a thumbnail in the review grid to open the full photo or video. Uncheck boxes to keep items. Cancel preserves the pending selection. The final button shows the number of files to remove. Android 11+ uses system Trash. The displayed size is selected bytes, which may remain allocated until Trash is emptied. Android 10 removal is permanent and may require individual approvals.
 
-Swipe left to skip and right to approve. **Back up approved** collects pending approvals from all months in batches of up to 500. Keep the app open while it processes the batch.
+On Android 12+, **Settings → Media management → Open settings** can reduce repeated permission prompts. Android may still request access in some cases. The final in-app confirmation always remains.
 
-| Choice | What happens on the device |
+## Local folders and cloud uploads
+
+| Choice | Device behavior |
 | --- | --- |
-| Copy | Leaves the source in place and writes a separate copy to the primary storage. |
-| Move | Asks Android for permission when required and relocates the original on the same storage volume. It remains in MediaStore for gallery apps. Its old folder and location change. If the move fails the app does not fall back to copying or deleting. |
-| Cancel | Keeps approvals for later without changing files. |
+| Copy | Write a separate file to primary storage. Check available space before copying, with a 16 MiB reserve. |
+| Move | Relocate the original on the same storage volume. The gallery location changes and one local file remains. There is no copy-and-delete fallback. |
+| Cancel | Leave pending approvals for later. |
 
-Photos go to Pictures/Swipeup and videos to Movies/Swipeup. In [Google Photos device folder settings](https://support.google.com/photos/answer/6193313), select Swipeup under Back up device folders. Verify upload status in Google Photos. Google Photos controls the account, storage quota and upload timing. Automatic camera backup may upload items you skipped. For strict manual selection keep automatic backup off, select the Swipeup items in Google Photos and tap Back up now.
+Photos go to Pictures/Swipeup and videos to Movies/Swipeup. Enable the Swipeup folders in [Google Photos device folder settings](https://support.google.com/photos/answer/6193313). Check upload status there. Camera backup may also upload skipped items. A verified local copy does not establish that Google Photos uploaded it. Google Photos controls the account, quota and upload timing. For strict manual selection, keep automatic backup off and use Back up now on the selected items.
 
-## Organize
+- **Settings → Local copies & Google Photos** reports missing local matches for previously exported sources still present and accessible on this device. Review a source to requeue it. A new approval and confirmation are required. It cannot recover missing originals, moved files no longer present, or remote files. Grant complete media access for reliable matching.
+- **Delete originals after Copy** defaults to off. When enabled, it checks newly copied photos and prompts per batch. It rechecks both files before cleanup. Videos, skipped files, old duplicates and Move operations are excluded. The Swipeup folders are excluded from Organize.
+- **Last operation** records progress on device, including failed, interrupted and unconfirmed items. After an interruption the app reconciles accessible files and offers another review of matching pending choices. There is no automatic replay of deletion, cleanup or movement. A system dialog may already have completed a change before the app could record it. Check your gallery in that case.
 
-Swipe right to keep, left to mark for deletion. **Review deletion** shows thumbnails of the marked originals across all months. Uncheck any you want to keep. The red button shows the selected count and confirms deletion for that group. **Cancel** leaves the marks for later. No swipe removes a file.
+## Progress, performance and privacy
 
-Android 11+ moves selected files to system Trash. On Android 10, removal is permanent and Android may prompt for each file. On Android 12 or newer, open **Settings → Media management → Open settings** and grant special access once to reduce repeated system prompts. The same screen lets you turn it off. The operating system can still require confirmation. Swipeup always requires a final tap in the review screen.
+**Settings → Transfer decisions** uses Android's document picker. Export saves a private text file with content fingerprints, sizes and Keep, Skip or pending backup choices. Store it securely. Import hashes accessible files with matching sizes and offers to merge unique matches without overwriting existing decisions. It does not transfer media, deletion marks, cloud status, history stacks or executed operations. File contents must match byte for byte. Large videos can take time to verify.
 
-## Optional cleanup after Copy
+A swipe updates the current month's queue and pending count. Android 11+ refreshes reconcile accessible MediaStore IDs and generations, loading full metadata only for new or changed rows. Android 10 and explicit **Sync device folders** perform a full metadata scan. Backup checks collision groups by SHA-256 and compares against accessible destination files. A fresh check runs before file operations. Similar images with different bytes remain distinct. Organize shows each source file separately.
 
-**Settings → Delete originals after Copy** is off by default. Turn it on to review one cleanup prompt per batch of newly copied photos. The app checks the saved bytes before offering removal and rechecks both files after confirmation. **Keep originals** or dismissing the dialog leaves the originals in place. Android 11+ uses Trash. Android 10 deletion is permanent. No videos, existing duplicates, skipped items, failed copies or Move operations are included. The Swipeup folders themselves are excluded from Organize. Local verification does not confirm an upload to Google Photos.
+Allow notifications for the last day of each month at 19:00 local time. Android can delay reminders without exact alarm access or while the app is force stopped.
 
-## Device sync
+## Build and verification
 
-Swipeup checks accessible MediaStore entries on resume and listens for changes while in use. New or edited items enter the queue. Review history survives restarts and in-place upgrades. Clearing app data or uninstalling clears that local history. Previous approvals are preserved on cancellation.
+With JDK 17, Android SDK platform 35 and build-tools 35.0.0, set ANDROID_HOME and run `bash build.sh`. The script runs unit tests, builds build/Swipeup.apk and verifies the signature. Keep the private signing key outside version control. The gitignored local test keystore is created automatically when missing. A newly generated key cannot replace the established release identity.
 
-Backup compares files of equal size using SHA-256 and caches fingerprints locally. Exact matches already in the destination folders are excluded, including files placed there outside Swipeup. Similar photos with different bytes can be reviewed separately. Organize shows distinct source files individually so you can decide what to keep. File access restrictions, edits or a rebuilt MediaStore index can affect matching. Device sync cannot inspect Google Photos for existing uploads or verify cloud backups.
+Push builds upload **Swipeup-test** using a disposable runner key. A disposable Android 14 emulator tests upgrading a 1.6 fixture signed with the same runner key, then exercises the review flow with synthetic media. Never run the emulator script on a personal device. Only the release APK is intended for long-lived installs.
 
-## Build and test
-
-With JDK 17, Android SDK platform 35 and build-tools 35.0.0, set ANDROID_HOME and run `bash build.sh`. The script runs scheduling and review checks, builds build/Swipeup.apk and verifies its signature. Keep the locally generated build/debug.p12 private and reuse it for in-place updates. GitHub Actions generates a new test key on every fresh runner. APKs signed with different keys cannot update each other in place.
-
-The GitHub Actions workflow uploads the APK and runs a smoke test with synthetic media in a disposable Android 14 emulator. Do not run the emulator test against a personal device.
+Release builds are signed in a trusted workspace. Run `bash verify-update.sh path/to/Swipeup-version.apk` to verify the pinned certificate, package ID, version and alignment before publication. The release workflow checks the published APK again and uploads the verified **Swipeup-update** artifact. No signing key is sent to GitHub.

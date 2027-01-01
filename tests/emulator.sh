@@ -26,5 +26,7 @@ for i in {1..90}; do
   sleep 2
 done
 adb -e shell input keyevent 82
-adb -e install -g build/Swipeup.apk
+initial=build/Swipeup.apk
+if test -f build/previous/build/Swipeup.apk; then initial=build/previous/build/Swipeup.apk; fi
+adb -e install -g "$initial"
 python3 tests/emulator.py

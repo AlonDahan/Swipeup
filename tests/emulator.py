@@ -103,6 +103,15 @@ time.sleep(2)
 launch()
 find("5 left")
 find("Keep")
+if Path("build/previous/build/Swipeup.apk").exists():
+    tap("Keep")
+    find("4 left")
+    adb("install","-r","-g","build/Swipeup.apk")
+    launch()
+    find("4 left")
+    tap("Undo")
+    find("5 left")
+    print("1.6 upgrade retained history",flush=True)
 tap("Compare")
 find("Pinch to zoom both")
 capture("compare")
@@ -197,6 +206,16 @@ find("3 left")
 tap("Approve")
 tap("Back up 1")
 tap("Move")
+find("Allow")
+# Stop while Android is waiting for consent. No file should have moved.
+shell("am","force-stop","app.swipeup")
+time.sleep(1)
+launch()
+find("Interrupted")
+assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==2
+tap("Review 1")
+find("Retry")
+tap("Move")
 tap("Allow")
 time.sleep(2)
 find("2 left")
@@ -235,4 +254,18 @@ for num, answer in [(6, "Keep originals"),(7, "Delete originals")]:
     names=shell("ls","/sdcard/Pictures").splitlines()
     assert (("after-copy"+str(num)+".png") in names)==(num==6), names
     assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==num-2
+# Simulate a lost local copy of the kept original on the disposable emulator.
+import hashlib
+digest=hashlib.sha256(png(6)).hexdigest()
+path="/sdcard/Pictures/Swipeup/"+digest+".png"
+assert shell("ls",path)==path
+shell("mv",path,"/sdcard/Download/removed-copy.png")
+shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+path)
+time.sleep(2)
+tap("Settings")
+tap("Local copies & Google Photos")
+find("1 previously exported")
+tap("Review missing")
+find("after-copy6")
+shell("input","keyevent","4")
 print("Android review smoke test passed")

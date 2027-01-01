@@ -18,8 +18,20 @@ jobs:
           name: Swipeup-test
           path: build/Swipeup.apk
           if-no-files-found: error
+      - name: Get the 1.6 upgrade fixture
+        uses: actions/checkout@v6
+        with:
+          ref: 910482181035d327774da7c074d2ecc347646286
+          path: build/previous
+          persist-credentials: false
+      - name: Build the previous package using this run's test identity
+        run: |
+          mkdir -p build/previous/build
+          cp build/debug.p12 build/previous/build/
+          cd build/previous
+          bash build.sh
       - name: Exercise review on a fresh Android 14 emulator
-        timeout-minutes: 12
+        timeout-minutes: 16
         run: bash tests/emulator.sh
       - name: Save both review modes from the test emulator
         if: always() && hashFiles('build/review.png') != ''

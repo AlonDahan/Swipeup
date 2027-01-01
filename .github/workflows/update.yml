@@ -1,0 +1,28 @@
+name: Verify signed update
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Verify the public APK against the pinned update certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --pattern 'Swipeup-*.apk' --dir build
+          bash verify-update.sh build/Swipeup-*.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Swipeup-update
+          path: build/Swipeup-*.apk
+          if-no-files-found: error

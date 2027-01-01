@@ -40,6 +40,7 @@ public class Main extends Activity {
     };
     ImageView photo;
     TextView label, title, counts, status, undo, copy, skip, approve;
+    Library.Catalog index;
     List<Library> all=new ArrayList<>();
     final Map<String,Library> byKey=new HashMap<>();
     final Map<String,LinkedHashSet<Library>> open=new HashMap<>();
@@ -272,7 +273,7 @@ public class Main extends Activity {
                 "Transfer decisions","Check for updates"},(dialog,i)->{
                 if(i==0)access();
                 else if(i==1)reminder();
-                else if(i==2)refresh();
+                else if(i==2){index=null;refresh();}
                 else if(i==3)manageMedia();
                 else if(i==4)cleanupSetting();
                 else if(i==5){if(unseen>0)filter(Filter.NEW);else notice("No new unreviewed files in this mode.");}
@@ -345,7 +346,7 @@ public class Main extends Activity {
         if(batch!=null)return;
         busy=true;
         int token=++version;
-        List<Library> previous=all;
+        Library.Catalog previous=index;
         showStatus("Checking device folders…");
         io.execute(()->{
             try{
@@ -353,6 +354,7 @@ public class Main extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed()||version!=token)return;
                     busy=false;
+                    index=library;
                     all=library.items;
                     discover();
                     rebuild();

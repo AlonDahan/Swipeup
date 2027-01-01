@@ -24,6 +24,7 @@ class Library {
     }
     static final class Catalog {
         final List<Library> items = new ArrayList<>();
+        final Map<Uri,Library> rows=new LinkedHashMap<>();
         final Set<String> stored = new HashSet<>();
         final Set<Long> uncertain = new HashSet<>();
     }
@@ -35,58 +36,65 @@ class Library {
         return c.checkSelfPermission(permission)==android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
-    static Catalog scan(Context context,SharedPreferences prefs){
-        return scan(context,prefs,Collections.emptyList());
+    private static Uri volumeUri(boolean video,String volume,long id){
+        return ContentUris.withAppendedId(video?MediaStore.Video.Media.getContentUri(volume)
+                :MediaStore.Images.Media.getContentUri(volume),id);
     }
 
-    // A lightweight pass reconciles removals and grants. Reuse stable metadata only
-    // for the same volume, row, content generation and media type.
-    static Catalog scan(Context context, SharedPreferences prefs,List<Library> prior) {
-        Catalog catalog = new Catalog();
+    // Never share mutable duplicate flags between the background scan and the UI.
+    private Library metadata(){
+        Library x=new Library();
+        x.uri=uri;x.key=key;x.mime=mime;x.month=month;x.name=name;x.path=path;
+        x.date=date;x.bytes=bytes;x.modified=modified;x.generation=generation;
+        x.video=video;x.inFolder=inFolder;
+        return x;
+    }
+
+    static Catalog scan(Context context,SharedPreferences prefs){
+        return scan(context,prefs,null);
+    }
+
+    // Reconcile IDs on Android 11+ to detect removals and revoked grants, then
+    // query full metadata only for rows whose MediaStore generation changed.
+    static Catalog scan(Context context,SharedPreferences prefs,Catalog prior){
+        Catalog catalog=new Catalog();
         ContentResolver r=context.getContentResolver();
-        Map<Uri,Library> known=new HashMap<>();
-        if(MODERN)for(Library old:prior)known.put(old.uri,old);
-        Map<Long,List<Library>> sizes=new HashMap<>();
-        String[] columns={_ID,MIME_TYPE,DATE_TAKEN,DATE_ADDED,DATE_MODIFIED,SIZE,RELATIVE_PATH,
-                          DISPLAY_NAME,VOLUME_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
-        for(boolean video:new boolean[]{false,true}) {
+        String filter=IS_PENDING+"=0 AND "+SIZE+">0"+(MODERN?" AND "+IS_TRASHED+"=0":"");
+        for(boolean video:new boolean[]{false,true}){
             Uri base=video?MediaStore.Video.Media.EXTERNAL_CONTENT_URI:MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-            String filter=IS_PENDING+"=0 AND "+SIZE+">0"+(MODERN?" AND "+IS_TRASHED+"=0":"");
-            try(Cursor rows=r.query(base,columns,filter,null,null)){
-                if(rows==null)throw new IllegalStateException("MediaStore unavailable");
-                while(rows.moveToNext()){
-                    Library x=new Library();
-                    long id=rows.getLong(0);
-                    String volume=rows.getString(8);
-                    x.uri=ContentUris.withAppendedId(video?MediaStore.Video.Media.getContentUri(volume)
-                            :MediaStore.Images.Media.getContentUri(volume),id);
-                    x.video=video;
-                    Library old=known.get(x.uri);
-                    x.generation=rows.getLong(9);
-                    if(old!=null && old.generation==x.generation && old.modified==rows.getLong(4)
-                            && old.bytes==rows.getLong(5) && Objects.equals(old.path,rows.getString(6))
-                            && Objects.equals(old.name,rows.getString(7))){
-                        x.key=old.key; x.mime=old.mime; x.path=old.path; x.name=old.name;
-                        x.date=old.date; x.month=old.month; x.modified=old.modified; x.bytes=old.bytes;
-                        sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
-                        catalog.items.add(x);
-                        continue;
-                    }
-                    x.mime=rows.getString(1);
-                    x.date=rows.getLong(2);
-                    if(x.date<=0)x.date=rows.getLong(3)*1000;
-                    x.month=YearMonth.from(Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault())).toString();
-                    x.modified=rows.getLong(4);
-                    x.bytes=rows.getLong(5);
-                    x.path=rows.getString(6);
-                    x.name=rows.getString(7);
-                    x.inFolder=destination(x.path);
-                    // Keep v1.0/v1.1 keys, even though write requests need a volume-specific URI.
-                    x.key=ContentUris.withAppendedId(base,id)+"-"+x.modified+"-"+x.bytes;
-                    sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
-                    if(!x.inFolder)catalog.items.add(x);
+            try{
+                if(!MODERN||prior==null){
+                    readRows(r,base,video,filter,catalog);
+                    continue;
                 }
-            }catch(SecurityException denied){ /* Photos and videos can be granted independently. */ }
+                Set<Long> changed=new LinkedHashSet<>();
+                try(Cursor ids=r.query(base,new String[]{_ID,VOLUME_NAME,GENERATION_MODIFIED},filter,null,null)){
+                    if(ids==null)throw new IllegalStateException("MediaStore unavailable");
+                    while(ids.moveToNext()){
+                        long id=ids.getLong(0);
+                        Uri uri=volumeUri(video,ids.getString(1),id);
+                        Library old=prior.rows.get(uri);
+                        if(old!=null&&old.generation==ids.getLong(2))catalog.rows.put(uri,old.metadata());
+                        else changed.add(id);
+                    }
+                }
+                List<String> batch=new ArrayList<>();
+                for(Long id:changed){
+                    batch.add(id.toString());
+                    if(batch.size()==400){
+                        readRows(r,base,video,filter+" AND "+_ID+" IN ("+String.join(",",batch)+")",catalog);
+                        batch.clear();
+                    }
+                }
+                if(!batch.isEmpty())readRows(r,base,video,filter+" AND "+_ID+" IN ("+String.join(",",batch)+")",catalog);
+            }catch(SecurityException denied){
+                catalog.rows.values().removeIf(x->x.video==video);
+            }
+        }
+        Map<Long,List<Library>> sizes=new HashMap<>();
+        for(Library x:catalog.rows.values()){
+            sizes.computeIfAbsent(x.bytes,k->new ArrayList<>()).add(x);
+            if(!x.inFolder)catalog.items.add(x);
         }
         // A unique size cannot have an exact duplicate. Hash only collision groups.
         SharedPreferences cache=context.getSharedPreferences("fingerprints",0);
@@ -109,7 +117,8 @@ class Library {
                 x.digest=digest;
                 if(x.inFolder)catalog.stored.add(digest);
                 Library old=best.get(digest);
-                if(old==null || x.priority(prefs)>old.priority(prefs)){
+                if(old==null || x.priority(prefs)>old.priority(prefs)
+                        || (x.priority(prefs)==old.priority(prefs)&&x.key.compareTo(old.key)<0)){
                     if(old!=null)old.duplicate=true;
                     best.put(digest,x);
                 }else x.duplicate=true;
@@ -128,6 +137,31 @@ class Library {
             return order!=0?order:a.key.compareTo(b.key);
         });
         return catalog;
+    }
+    private static void readRows(ContentResolver resolver,Uri base,boolean video,String filter,Catalog catalog){
+        String[] columns={_ID,MIME_TYPE,DATE_TAKEN,DATE_ADDED,DATE_MODIFIED,SIZE,RELATIVE_PATH,
+                          DISPLAY_NAME,VOLUME_NAME,MODERN?GENERATION_MODIFIED:DATE_ADDED};
+        try(Cursor rows=resolver.query(base,columns,filter,null,null)){
+            if(rows==null)throw new IllegalStateException("MediaStore unavailable");
+            while(rows.moveToNext()){
+                Library x=new Library();
+                long id=rows.getLong(0);
+                x.uri=volumeUri(video,rows.getString(8),id);
+                x.video=video;
+                x.generation=rows.getLong(9);
+                x.mime=rows.getString(1);
+                x.date=rows.getLong(2);
+                if(x.date<=0)x.date=rows.getLong(3)*1000;
+                x.month=YearMonth.from(Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault())).toString();
+                x.modified=rows.getLong(4);
+                x.bytes=rows.getLong(5);
+                x.path=rows.getString(6);
+                x.name=rows.getString(7);
+                x.inFolder=destination(x.path);
+                x.key=ContentUris.withAppendedId(base,id)+"-"+x.modified+"-"+x.bytes;
+                catalog.rows.put(x.uri,x);
+            }
+        }
     }
     private int priority(SharedPreferences prefs){
         return Review.priority(inFolder,prefs.getInt(key,0));

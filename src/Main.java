@@ -177,6 +177,7 @@ public class Main extends Activity {
     public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("review",0);
+        Goals.migrate(prefs);
         journal=new Journal(this);
         if(state!=null){
             filter=Filter.values()[state.getInt("filter",0)];

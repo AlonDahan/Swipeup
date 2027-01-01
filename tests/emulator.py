@@ -382,7 +382,7 @@ find("Completed  ·  6 photos")
 capture("goals")
 tap("Close")
 print("Goal, cancellation, no double count and persistence verified",flush=True)
-# From 6, only 14 more photos are required. The following goal is 32.
+# From 6, only 14 more photos are required. The next target must survive restart.
 shell("am","force-stop","app.swipeup")
 for n in range(12,26):
     seed(n,"goal"+str(n))
@@ -394,11 +394,16 @@ for i in range(14):
 tap("Review deletion")
 tap("Move to Trash · 14")
 find("Success!")
-find("Next goal  ·  20 / 32")
+find("20 / ")
+target=next(int(label.split("/")[-1]) for label,_ in screen() if "20 / " in label)
+assert 27<=target<=35 and target!=34,target
 capture("second-goal")
 tap("Continue")
-find("20 of 32 photos cleared")
-print("Cumulative 6 to 20 to 32 verified",flush=True)
+find(f"20 of {target} photos cleared")
+shell("am","force-stop","app.swipeup")
+launch()
+find(f"20 of {target} photos cleared")
+print("Cumulative 6 to 20 to saved random target verified",target,flush=True)
 # Inspect Android's own rendering of the adaptive launcher icon.
 shell("input","keyevent","3")
 time.sleep(1)

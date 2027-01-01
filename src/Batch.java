@@ -136,8 +136,7 @@ final class Batch {
             // Only a successful Organize removal contributes. The later PURGE
             // of the same batch and optional cleanup after Copy earn no credit.
             if(!x.video&&(action==Action.DELETE||action==Action.PERMANENT)){
-                int count=prefs.getInt(Review.PHOTOS,0);
-                if(count<Integer.MAX_VALUE)editor.putInt(Review.PHOTOS,count+1);
+                Goals.credit(prefs,editor);
             }
             editor.remove(Review.key(x.key,true));
         }else{

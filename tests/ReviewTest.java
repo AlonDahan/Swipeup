@@ -20,28 +20,23 @@ public class ReviewTest {
         check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
-        int previous=0;
-        for(int threshold:new int[]{6,20,32,47,58,75}){
-            check(Review.nextGoal(previous)==threshold);
-            check(Review.nextGoal(threshold-1)==threshold);
-            check(Review.reachedGoal(threshold-1)==previous);
-            check(Review.reachedGoal(threshold)==threshold);
-            previous=threshold;
-        }
-        check(Review.reachedGoal(24)==20&&Review.nextGoal(24)==32);
         java.util.Set<Integer> gaps=new java.util.HashSet<>();
-        for(int level=0;level<1000;level++){
-            int next=Review.nextGoal(previous);
-            int gap=next-previous;
-            gaps.add(gap);
-            check(gap>=10&&gap<=20);
-            check(Review.reachedGoal(next-1)==previous&&Review.reachedGoal(next)==next);
-            check(Review.nextGoal(next-1)==next);
-            previous=next;
+        for(int seed=0;seed<10;seed++){
+            java.util.Random random=new java.util.Random(seed);
+            int previous=0,reached=Review.drawGoal(0,0,random);
+            check(reached==6);
+            check(Review.drawGoal(previous,reached,random)==20);
+            for(int level=0;level<1000;level++){
+                int next=Review.drawGoal(previous,reached,random);
+                int gap=next-reached;
+                gaps.add(gap);
+                check(gap>=7&&gap<=15);
+                check(gap!=reached-previous);
+                previous=reached;reached=next;
+            }
         }
-        check(gaps.size()>=8);
-        check(Review.nextGoal(500000)>500000&&Review.nextGoal(500000)<=500020);
-        check(Review.nextGoal(Integer.MAX_VALUE-1)==Integer.MAX_VALUE);
+        check(gaps.size()==9);
+        check(Review.drawGoal(Integer.MAX_VALUE-10,Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
         String history="legacy";
         for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
         String[] keys=history.split("\n");

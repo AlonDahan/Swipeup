@@ -8,7 +8,7 @@ Download the APK from [Releases](https://github.com/AlonDahan/Swipeup/releases/l
 
 ## Review at your own pace
 
-Each new session opens in **Organize**. **Backup** remembers its own progress and month. Left and right month arrows move earlier and later through available months, including completed ones. Tap the month for the year grid, then the year to jump to another year. The last decision automatically opens the next later unfinished month in the current mode and filter. A banner names both months. If only earlier months remain, the most recent of those opens. Reviewing a completed month manually keeps it open. Use **Undo** to go back and reverse your last decision.
+Each new session opens in **Organize**. **Backup** remembers its own progress and month. Left and right month arrows move earlier and later through available months, including completed ones. Tap the month for the year grid, then the year to jump to another year. **Newest** (left) and **Oldest** (right) jump straight to the newest or oldest undecided item in the current mode and filter. These shortcuts set the order within months for that mode and keep previous decisions. When everything is complete they open the corresponding end of the calendar. The last decision automatically opens the next later unfinished month in the current mode and filter. A banner names both months. If only earlier months remain, the most recent of those opens. Reviewing a completed month manually keeps it open. Use **Undo** to go back and reverse your last decision.
 
 - In **Organize**, swipe right to keep or left to mark for deletion. **Backup** uses right to approve and left to skip. Drag slightly to compare with the next card. Release before 32% of the card width to cancel.
 - **Undo** reverses up to 20 recent choices per mode, including across months and restarts. File operations are not undoable here.
@@ -19,7 +19,9 @@ Each new session opens in **Organize**. **Backup** remembers its own progress an
 
 ## Deletion
 
-Tap a thumbnail in the review grid to open the full photo or video. Uncheck boxes to keep items. Cancel preserves the pending selection. The final button shows the number of files to remove. Android 11+ uses system Trash. The displayed size is selected bytes, which may remain allocated until Trash is emptied. Android 10 removal is permanent and may require individual approvals.
+Tap a thumbnail in the review grid to open the full photo or video. Uncheck boxes to keep items. Cancel preserves the pending selection. The final button shows the number of files to remove. On Android 11+, **Move to Trash** uses Android Trash. The displayed size may remain allocated there. To bypass Trash, choose **Delete permanently…** and verify the count and file names before pressing **Delete forever**. Android may also request permission. Android 10 supports permanent deletion only.
+
+On devices that let Swipeup verify trashed items, **Last Trash batch** in Organize lets you permanently remove just the most recent batch moved to Trash in this session. This shortcut is temporary. The app rechecks the media IDs and generations, refusing the whole request if any item was restored, changed or is inaccessible. It never empties the entire bin. Permanent deletion applies to local files and cannot be undone. It is never automatic or the default for future batches.
 
 On Android 12+, **Settings → Media management → Open settings** can reduce repeated permission prompts. Android may still request access in some cases. The final in-app confirmation always remains.
 
@@ -49,6 +51,6 @@ Allow notifications for the last day of each month at 19:00 local time. Android 
 
 With JDK 17, Android SDK platform 35 and build-tools 35.0.0, set ANDROID_HOME and run `bash build.sh`. The script runs unit tests, builds build/Swipeup.apk and verifies the signature. Keep the private signing key outside version control. The gitignored local test keystore is created automatically when missing. A newly generated key cannot replace the established release identity.
 
-Push builds upload **Swipeup-test** using a disposable runner key. A disposable Android 14 emulator tests upgrading a 1.7 fixture signed with the same runner key, then exercises the review flow with synthetic media. Never run the emulator script on a personal device. Only the release APK is intended for long-lived installs.
+Push builds upload **Swipeup-test** using a disposable runner key. A disposable Android 14 emulator tests upgrading a 1.8 fixture signed with the same runner key, then exercises the review flow with synthetic media. Never run the emulator script on a personal device. Only the release APK is intended for long-lived installs.
 
 Release builds are signed in a trusted workspace. Run `bash verify-update.sh path/to/Swipeup-version.apk` to verify the pinned certificate, package ID, version and alignment before publication. The release workflow checks the published APK again and uploads the verified **Swipeup-update** artifact. No signing key is sent to GitHub.

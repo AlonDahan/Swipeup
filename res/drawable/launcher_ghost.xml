@@ -1,0 +1,21 @@
+<!-- The arrow is a cutout, so the launcher gradient continues through it.
+     Keep the artwork inside the central 66 dp safe circle of the 108 dp layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="1800" android:viewportHeight="1800">
+    <group android:translateX="307" android:translateY="327" android:scaleX="0.97" android:scaleY="0.97">
+        <path android:fillColor="#FFFFFF" android:pathData="
+            M305,991 C182,956 105,838 105,732 C105,629 174,532 286,513
+            C296,420 391,334 510,368 C550,258 659,185 781,185
+            C991,185 1117,351 1117,571 C1117,709 1040,866 974,905
+            C948,920 927,904 905,888 C880,871 844,860 809,860
+            C671,860 587,980 471,996 C399,1005 367,926 367,840
+            L367,751 L398,768 C433,786 467,740 439,714
+            L351,629 Q326,606 302,629 L213,715 C184,744 222,788 254,768
+            L285,751 L285,853 Q285,936 305,991 Z"/>
+        <path android:fillColor="#101C60" android:pathData="
+            M699,463 a38,59 0,1 0,76 0 a38,59 0,1 0,-76 0
+            M875,462 a38,58 0,1 0,76 0 a38,58 0,1 0,-76 0"/>
+        <path android:strokeColor="#101C60" android:strokeWidth="35" android:strokeLineCap="round"
+            android:pathData="M788,560 C810,591 855,591 881,560"/>
+    </group>
+</vector>

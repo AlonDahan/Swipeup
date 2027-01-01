@@ -17,6 +17,12 @@ final class Review {
         return newer ? months.higher(current) : months.lower(current);
     }
 
+    static String endMonth(NavigableSet<String> open,NavigableSet<String> months,boolean oldest){
+        NavigableSet<String> choices=open.isEmpty()?months:open;
+        if(choices.isEmpty())return null;
+        return oldest?choices.first():choices.last();
+    }
+
     static boolean conflict(int organize,int backup){
         return organize==LEFT && backup==RIGHT;
     }

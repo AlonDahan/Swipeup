@@ -39,6 +39,23 @@ final class Selection {
         if(!space)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
     }
 
+    static void permanent(Main s,List<Library> items,String scope,Runnable approved){
+        if(items.isEmpty()||s.busy)return;
+        StringBuilder details=new StringBuilder(scope).append("\n").append(summary(s,items));
+        details.append("\n\nThese local files will be deleted permanently. You cannot restore them from Trash or undo this in Swipeup.\n");
+        for(Library item:items)details.append("\n").append(item.name);
+        int n=items.size();
+        AlertDialog dialog=new AlertDialog.Builder(s)
+            .setTitle("Permanently delete "+n+(n==1?" item?":" items?"))
+            .setMessage(details.toString())
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Delete forever",(d,i)->{
+                if(!s.busy&&s.organize&&s.resumed)approved.run();
+                else s.notice("Please review the selection again.");
+            }).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Main.RED);
+    }
+
     static void deletion(Main s,List<Library> items,String scope){
         Set<Library> selected=new LinkedHashSet<>(items);
         LinearLayout body=new LinearLayout(s);
@@ -47,17 +64,22 @@ final class Selection {
         warning.setTextSize(14);warning.setTextColor(Main.INK);
         warning.setPadding(s.dp(16),s.dp(6),s.dp(16),s.dp(6));
         warning.setText(scope+"\nTap to preview. Uncheck to keep. "+
-            (Library.MODERN?"Files go to Android Trash. Space may not be freed immediately.":"Permanent deletion on Android 10. This cannot be undone."));
+            (Library.MODERN?"Items in Trash may still use storage.":"Permanent deletion on Android 10. This cannot be undone."));
         body.addView(warning,-1,-2);
         TextView total=new TextView(s);
         total.setGravity(Gravity.CENTER);total.setTypeface(Typeface.DEFAULT_BOLD);total.setTextColor(Main.INK);
         body.addView(total,-1,s.dp(36));
         Button confirm=new Button(s);
         confirm.setTextColor(Main.RED);
+        Button forever=new Button(s,null,android.R.attr.borderlessButtonStyle);
+        forever.setAllCaps(false);
+        forever.setTextColor(Main.RED);
+        forever.setText("Delete permanently…");
         Runnable update=()->{
             total.setText(summary(s,selected));
             int n=selected.size();
-            confirm.setText(n==0?"Keep all":(Library.MODERN?"Delete ":"Delete forever ")+n+(n==1?" item":" items"));
+            confirm.setText(n==0?"Keep all":(Library.MODERN?"Move to Trash · ":"Delete permanently · ")+n);
+            forever.setVisibility(n>0&&Library.MODERN?View.VISIBLE:View.GONE);
         };
         update.run();
         GridView list=new GridView(s);
@@ -117,12 +139,13 @@ final class Selection {
         params.leftMargin=s.dp(8);
         buttons.addView(confirm,params);
         body.addView(buttons,-1,-2);
+        if(Library.MODERN)body.addView(forever,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(s).setTitle("Review deletion").setView(body).create();
         dialog.show();
         dialog.getWindow().setLayout(-1,ViewGroup.LayoutParams.WRAP_CONTENT);
         cancel.setOnClickListener(v->dialog.dismiss());
-        confirm.setOnClickListener(v->{
-            if(s.busy){s.notice("Checking media. Please try again.");return;}
+        java.util.function.Consumer<Batch.Action> commit=action->{
+            if(s.busy||!s.organize||!dialog.isShowing()){s.notice("Please review again.");return;}
             dialog.dismiss();
             SharedPreferences.Editor edit=s.prefs.edit();
             String history=History.get(s.prefs,true);
@@ -132,7 +155,16 @@ final class Selection {
             }
             History.save(edit,true,history);edit.apply();
             s.rebuild();
-            if(!selected.isEmpty())s.start(Batch.Action.DELETE,new ArrayList<>(selected));
+            if(!selected.isEmpty())s.start(action,new ArrayList<>(selected));
+        };
+        View.OnClickListener askForever=v->{
+            if(s.busy){s.notice("Checking media. Please try again.");return;}
+            permanent(s,new ArrayList<>(selected),scope,()->commit.accept(Batch.Action.PERMANENT));
+        };
+        forever.setOnClickListener(askForever);
+        confirm.setOnClickListener(v->{
+            if(Library.MODERN||selected.isEmpty())commit.accept(Batch.Action.DELETE);
+            else askForever.onClick(v);
         });
     }
 }

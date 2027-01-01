@@ -10,7 +10,23 @@ import java.util.*;
 
 /** A batch is an immutable selection, never rebuilt from current UI state after permission prompts. */
 final class Batch {
-    enum Action { COPY, MOVE, DELETE, CLEANUP }
+    enum Action {
+        COPY, MOVE, DELETE, CLEANUP, PERMANENT, PURGE;
+        boolean organize(){return this==DELETE||this==PERMANENT||this==PURGE;}
+        boolean permanent(){return this==PERMANENT||this==PURGE;}
+    }
+    static final class Receipt {
+        final Library item;
+        final long added,modified;
+        Receipt(Library item,long added,long modified){
+            this.item=item;this.added=added;this.modified=modified;
+        }
+        boolean valid(ContentResolver resolver){
+            return modified>=0&&item.trashGeneration(resolver,true,added)==modified;
+        }
+    }
+    private final Map<Library,Long> beforeTrash=new HashMap<>();
+    private final Map<Library,Receipt> receipts=new LinkedHashMap<>();
     final Main screen;
     final Action action;
     final List<Library> selection;
@@ -20,17 +36,18 @@ final class Batch {
     static final int REQUEST=104;
     static final int LIMIT=500;
     private int index, done, existing, failed;
-    private boolean retry;
+    private boolean retry,completedBySystem;
     private Library.Catalog catalog;
     private final Map<Library,Uri> copies=new LinkedHashMap<>();
     private final Map<Library,String> hashes=new HashMap<>();
     private final boolean verifyCopies;
-    private boolean removing(){return action==Action.DELETE || action==Action.CLEANUP;}
+    private boolean removing(){return action.organize() || action==Action.CLEANUP;}
 
     Batch(Main screen, Action action, List<Library> items){
         this.screen=screen;
         this.action=action;
         this.selection=new ArrayList<>(items);
+        if(action==Action.PURGE)receipts.putAll(screen.recentTrash);
         resolver=screen.getContentResolver();
         prefs=screen.prefs;
         journal=new Journal(screen);
@@ -56,10 +73,13 @@ final class Batch {
                             finish("Selection changed. Please review again.");
                             return;
                         }
+                        if(action==Action.DELETE)
+                            beforeTrash.put(item,item.trashGeneration(resolver,false,-1));
                         uris.add(item.uri);
                     }
-                    ask(removing() ? MediaStore.createTrashRequest(resolver,uris,true)
-                                             : MediaStore.createWriteRequest(resolver,uris));
+                    if(action.permanent())ask(MediaStore.createDeleteRequest(resolver,uris));
+                    else if(removing())ask(MediaStore.createTrashRequest(resolver,uris,true));
+                    else ask(MediaStore.createWriteRequest(resolver,uris));
                 }else run();
             }catch(Exception e){finish("Could not start. Check media access.");}
         });
@@ -71,7 +91,11 @@ final class Batch {
             return prefs.getBoolean(Review.CLEANUP,false) && prefs.getInt(x.key,0)==Review.EXPORTED
                 && x.safeToRemoveOriginal(resolver,copies.get(x),hashes.get(x));
         }
-        boolean organize=action==Action.DELETE;
+        if(action==Action.PURGE){
+            Receipt receipt=receipts.get(x);
+            return receipt!=null&&receipt.valid(resolver);
+        }
+        boolean organize=action.organize();
         return prefs.getInt(Review.key(x.key,organize),0)==Review.pending(organize)
             && x.unchanged(resolver);
     }
@@ -88,9 +112,17 @@ final class Batch {
         if(!granted){finish("Canceled. Remaining selections saved.");return;}
         Main.io.execute(()->{
             if(Library.MODERN && removing()){
-                // Android performs the trash operation as part of its confirmation.
-                for(Library x:selection)record(x);
-                finish(selection.size()+" moved to Trash");
+                completedBySystem=true;
+                // Android performs the requested operation before returning RESULT_OK.
+                for(Library x:selection){
+                    if(action==Action.DELETE){
+                        long added=beforeTrash.get(x);
+                        long modified=x.trashGeneration(resolver,true,added);
+                        if(modified>=0)receipts.put(x,new Receipt(x,added,modified));
+                    }
+                    record(x);
+                }
+                finish(selection.size()+(action.permanent()?" permanently deleted":" moved to Trash"));
             }else run();
         });
     }
@@ -117,7 +149,7 @@ final class Batch {
                 if(!valid(x))throw new IllegalStateException();
                 if(removing()){
                     // Android 10 lacks the trash API. Only the explicit permanent-delete dialog reaches here.
-                    if(Library.MODERN || resolver.delete(x.uri,null,null)!=1)throw new IllegalStateException();
+                    if(Library.MODERN || action==Action.PURGE || resolver.delete(x.uri,null,null)!=1)throw new IllegalStateException();
                     done++;
                 }else{
                     if(catalog.uncertain.contains(x.bytes))throw new IllegalStateException();
@@ -193,6 +225,11 @@ final class Batch {
         journal.finish(message);
         screen.runOnUiThread(()->{
             if(screen.isDestroyed())return;
+            if(completedBySystem&&action==Action.DELETE){
+                screen.recentTrash.clear();
+                if(receipts.size()==selection.size())screen.recentTrash.putAll(receipts);
+            }
+            if(completedBySystem&&action==Action.PURGE)screen.recentTrash.clear();
             screen.batch=null;
             if(!removing() && done+existing>0){
                 screen.cloudNotice=true;

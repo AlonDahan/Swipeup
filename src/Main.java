@@ -130,6 +130,9 @@ public class Main extends Activity {
         ImageView logo=findViewById(R.id.brand);
         logo.setBackground(shape(getColor(R.color.aqua),10));
         logo.setClipToOutline(true);
+        findViewById(R.id.goal).setOnClickListener(v->{
+            if(!busy&&!moving&&!dragging)Goals.show(this,false);
+        });
         findViewById(R.id.settings).setOnClickListener(v->settings());
         backup=findViewById(R.id.backup);
         organizeTab=findViewById(R.id.organize);
@@ -294,6 +297,7 @@ public class Main extends Activity {
             }).show();
     }
     void styleTabs(){
+        findViewById(R.id.goal).setVisibility(organize?View.VISIBLE:View.GONE);
         backup.setSelected(!organize);
         organizeTab.setSelected(organize);
         backup.setTextColor(organize?GRAY:INK);
@@ -372,7 +376,7 @@ public class Main extends Activity {
                     if(journal.interrupted()&&!offeredRecovery&&resumed){
                         offeredRecovery=true;
                         operation();
-                    }
+                    }else if(resumed&&organize&&!isFinishing())Goals.celebrate(this);
                 });
             }catch(RuntimeException error){
                 runOnUiThread(()->{
@@ -440,6 +444,7 @@ public class Main extends Activity {
                 pendingCount++;
             }
         }
+        Goals.update(this);
         stack=History.get(prefs,organize);
         if(months.isEmpty())month="";
         else if(!months.containsKey(month)){

@@ -78,7 +78,7 @@ def png(num):
         pixels=edge+band+edge
     else:
         width,height=500,600
-        pixels=(b"\0"+bytes([num*30,160,110])*width)*height
+        pixels=(b"\0"+bytes([(num*30)%256,160,110])*width)*height
     head = struct.pack(">IIBBBBB",width,height,8,2,0,0,0)
     return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",head)+chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
 
@@ -295,12 +295,14 @@ find("Media management · On")
 shell("input","keyevent","4")
 tap("Organize")
 find("5 left")
+find("0 of 6 photos cleared")
 for remaining in [4,3]:
     tap("Mark")
     tap("Review deletion")
     if remaining==4:
         tap("Move to Trash · 1")
         time.sleep(2)
+        find("1 of 6 photos cleared")
         tap("Last Trash batch")
         find("Permanently delete 1 item")
         find("sample4.png")
@@ -321,6 +323,7 @@ for remaining in [4,3]:
     assert "sample1.png" in names and "sample2.png" in names,names
     assert len(shell("ls","/sdcard/Pictures/Swipeup").splitlines())==3
     find(str(remaining)+" left")
+    find(str(5-remaining)+" of 6 photos cleared")
     find("Review deletion   ·   0")
 # With cleanup enabled, only a freshly verified photo may prompt for removal.
 tap("Settings")
@@ -355,6 +358,30 @@ find("1 previously exported")
 tap("Review missing")
 find("after-copy6")
 shell("input","keyevent","4")
+# Reach the first milestone with new synthetic files. The earlier purge
+# and backup cleanup must not increment the Organize total.
+shell("am","force-stop","app.swipeup")
+for n in range(8,12):
+    seed(n,"goal"+str(n))
+time.sleep(2)
+launch()
+find("2 of 6 photos cleared")
+for i in range(4):
+    tap("Mark")
+tap("Review deletion")
+tap("Move to Trash · 4")
+find("Success!")
+find("Next goal  ·  6 / 20")
+capture("success")
+tap("Continue")
+find("6 of 20 photos cleared")
+shell("am","force-stop","app.swipeup")
+launch()
+tap("6 of 20 photos cleared")
+find("Completed  ·  6 photos")
+capture("goals")
+tap("Close")
+print("Goal, cancellation, no double count and persistence verified",flush=True)
 # Inspect Android's own rendering of the adaptive launcher icon.
 shell("input","keyevent","3")
 time.sleep(1)

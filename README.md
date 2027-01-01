@@ -19,6 +19,8 @@ Each new session opens in **Organize**. **Backup** remembers its own progress an
 
 ## Deletion
 
+Tap the trophy in **Organize** for your cumulative photo goals. The first targets are 6, 20, 50, 100, 200 and 500, then every 500. The total starts with this update and is stored locally across sessions and months. Only successful Organize photo removals count. Marks, canceled actions, videos, removing originals after Copy and permanently removing the same Trash batch do not earn points. Restoring a photo outside Swipeup does not reverse past achievements.
+
 Tap a thumbnail in the review grid to open the full photo or video. Uncheck boxes to keep items. Cancel preserves the pending selection. The final button shows the number of files to remove. On Android 11+, **Move to Trash** uses Android Trash. The displayed size may remain allocated there. To bypass Trash, choose **Delete permanently…** and verify the count and file names before pressing **Delete forever**. Android may also request permission. Android 10 supports permanent deletion only.
 
 On devices that let Swipeup verify trashed items, **Last Trash batch** in Organize lets you permanently remove just the most recent batch moved to Trash in this session. This shortcut is temporary. The app rechecks the media IDs and generations, refusing the whole request if any item was restored, changed or is inaccessible. It never empties the entire bin. Permanent deletion applies to local files and cannot be undone. It is never automatic or the default for future batches.

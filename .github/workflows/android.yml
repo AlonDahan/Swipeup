@@ -46,6 +46,8 @@ jobs:
             build/organize.png
             build/compare.png
             build/calendar.png
+            build/success.png
+            build/goals.png
             build/launcher.png
             build/appinfo.png
             build/permanent.png

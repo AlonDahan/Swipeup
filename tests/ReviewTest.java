@@ -20,6 +20,16 @@ public class ReviewTest {
         check("2018-12".equals(Review.adjacent(months,"2019-01",false)));
         check(Review.adjacent(months,"2019-01",true)==null);
         check(Review.adjacent(months,"2018-04",false)==null);
+        int previous=0;
+        for(int threshold:new int[]{6,20,50,100,200,500,1000,1500,2000}){
+            check(Review.nextGoal(previous)==threshold);
+            check(Review.nextGoal(threshold-1)==threshold);
+            check(Review.reachedGoal(threshold-1)==previous);
+            check(Review.reachedGoal(threshold)==threshold);
+            previous=threshold;
+        }
+        check(Review.reachedGoal(24)==20&&Review.nextGoal(24)==50);
+        check(Review.nextGoal(500000)==500500);
         String history="legacy";
         for(int i=0;i<28;i++)history=Review.push(history,"file"+i);
         String[] keys=history.split("\n");

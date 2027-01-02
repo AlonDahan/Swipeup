@@ -13,7 +13,12 @@ emulator -list-avds | grep -x smoke
 # Configure the display at boot to avoid live graphics surface resizing.
 config="$ANDROID_AVD_HOME/smoke.avd/config.ini"
 sed -i '/^hw.lcd\./d' "$config"
-printf 'hw.lcd.width=1080\nhw.lcd.height=2160\nhw.lcd.density=420\n' >> "$config"
+if [[ "${1:-emulator}" == banners ]]; then
+  # Render at the recording resolution for smoother motion on software graphics.
+  printf 'hw.lcd.width=540\nhw.lcd.height=1080\nhw.lcd.density=210\n' >> "$config"
+else
+  printf 'hw.lcd.width=1080\nhw.lcd.height=2160\nhw.lcd.density=420\n' >> "$config"
+fi
 sudo chmod 666 /dev/kvm
 # Keep rendering in the guest. Host graphics translation can crash on ColorBuffer release in headless CI.
 emulator -avd smoke -no-window -no-snapshot -no-audio -gpu off -feature -Vulkan -memory 3072 -no-boot-anim > build/emulator.log 2>&1 &

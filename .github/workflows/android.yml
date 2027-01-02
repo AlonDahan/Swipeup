@@ -31,7 +31,9 @@ jobs:
         if: always()
         with:
           name: Banner-previews
-          path: build/*.png
+          path: |
+            build/*.png
+            build/flip.mp4
   apk:
     if: ${{ !inputs.previews }}
     strategy:
@@ -53,11 +55,11 @@ jobs:
           name: Swipeup-test
           path: build/Swipeup.apk
           if-no-files-found: error
-      - name: Get the 1.9.5 upgrade fixture
+      - name: Get the 1.9.6 upgrade fixture
         if: matrix.suite == 'emulator'
         uses: actions/checkout@v6
         with:
-          ref: 5852ad14929027aad0b5b48c444d908b53adbb9e
+          ref: 5c888eba46aef85a3e833111d5fe0ec56f864da4
           path: build/previous
           persist-credentials: false
       - name: Build the previous package using this run's test identity
@@ -87,6 +89,7 @@ jobs:
             build/limit.png
             build/full-review.png
             build/second-goal.png
+            build/next-goal.png
             build/reset.png
             build/android-delete.png
             build/selection-grid.png

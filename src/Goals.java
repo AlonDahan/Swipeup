@@ -11,6 +11,8 @@ import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 import java.util.*;
@@ -118,12 +120,16 @@ final class Goals {
         private final TextView panel;
         private final Confetti confetti;
         private final Runnable timeout=()->hide(true);
+        private final Runnable turn=this::flip;
+        private static final int FRONT_MS=2450, HALF_TURN_MS=240, TOTAL_MS=5500;
+        private CharSequence back;
         private final int rise;
         Notice(Main s){
             screen=s;
             panel=s.findViewById(R.id.goalNotice);
             confetti=s.findViewById(R.id.confetti);
             rise=s.dp(18);
+            panel.setCameraDistance(s.dp(800));
         }
         private int style(){return screen.prefs.getInt(STYLE,0);}
         String styleName(){return STYLES[style()];}
@@ -136,10 +142,42 @@ final class Goals {
                     else show(target(screen.prefs));
                 }).setNegativeButton("Cancel",null).show();
         }
-        void show(int target){show("Well done!","Next goal "+target);}
-        void showLimit(){show("Top score!","500 / 500");}
-        private void show(String title,String detail){
+        private static SpannableString emphasize(String text,int start,int end,float size){
+            SpannableString result=new SpannableString(text);
+            result.setSpan(new StyleSpan(Typeface.BOLD),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            result.setSpan(new RelativeSizeSpan(size),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return result;
+        }
+        void show(int target){
+            int accent=prepare(screen.dp(212));
+            String title="Well done!";
+            String prefix="Next goal ";
+            String detail=prefix+target;
+            SpannableString next=emphasize(detail,prefix.length(),detail.length(),1.4f);
+            next.setSpan(new RelativeSizeSpan(1.16f),0,prefix.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            next.setSpan(new ForegroundColorSpan(accent),0,detail.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            back=next;
+            present(emphasize(title,0,title.length(),1.36f));
+            panel.postDelayed(turn,FRONT_MS);
+        }
+        void showLimit(){
+            // The final score has no next target.
+            int accent=prepare(ViewGroup.LayoutParams.WRAP_CONTENT);
+            String title="Top score!";
+            String score=title+"  ·  500 / 500";
+            SpannableString text=emphasize(score,0,title.length(),1.28f);
+            int start=score.indexOf('5');
+            text.setSpan(new StyleSpan(Typeface.BOLD),start,score.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new RelativeSizeSpan(1.16f),start,score.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new ForegroundColorSpan(accent),start,score.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            present(text);
+        }
+        private int prepare(int width){
             hide(false);
+            // Reserve the same footprint for both faces, including three-digit goals.
+            ViewGroup.LayoutParams params=panel.getLayoutParams();
+            params.width=width;
+            panel.setLayoutParams(params);
             int style=style();
             boolean night=style==1, pearl=style==2;
             int[] colors=night?new int[]{0xff091943,0xff113463,0xff006876}:
@@ -154,17 +192,9 @@ final class Goals {
             icon.setTint(night?0xffffd373:pearl?0xff00827b:Main.INK);
             panel.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,null);
 
-            // Scale both parts on a single baseline even at compact display widths.
-            String separator="  ·  ";
-            SpannableString text=new SpannableString(title+separator+detail);
-            int end=text.length(),start=title.length()+separator.length();
-            text.setSpan(new StyleSpan(Typeface.BOLD),0,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new RelativeSizeSpan(1.28f),0,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new ForegroundColorSpan(night?0xff71ffda:pearl?0xff006f6c:Main.INK),
-                    start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            int number=detail.startsWith("Next goal ")?start+"Next goal ".length():start;
-            text.setSpan(new StyleSpan(Typeface.BOLD),number,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new RelativeSizeSpan(1.16f),number,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return night?0xff71ffda:pearl?0xff006f6c:Main.INK;
+        }
+        private void present(CharSequence text){
             panel.setText(text);
             panel.setAlpha(0);
             panel.setTranslationY(rise);
@@ -172,11 +202,31 @@ final class Goals {
             panel.animate().alpha(1).translationY(0).setDuration(190)
                 .setInterpolator(new DecelerateInterpolator()).start();
             confetti.burst(panel);
-            panel.postDelayed(timeout,5500);
+            panel.postDelayed(timeout,TOTAL_MS);
+        }
+        private void flip(){
+            if(!android.animation.ValueAnimator.areAnimatorsEnabled()){
+                reveal();
+                return;
+            }
+            // Swap at the edge so neither label is ever mirrored or superimposed.
+            panel.animate().rotationX(-90).setDuration(HALF_TURN_MS)
+                .setInterpolator(new AccelerateInterpolator()).withEndAction(()->{
+                    reveal();
+                    panel.setRotationX(90);
+                    panel.animate().rotationX(0).setDuration(HALF_TURN_MS)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+                }).start();
+        }
+        private void reveal(){
+            panel.setCompoundDrawables(null,null,null,null);
+            panel.setText(back);
         }
         void hide(boolean animate){
+            panel.removeCallbacks(turn);
             panel.removeCallbacks(timeout);
             panel.animate().cancel();
+            panel.setRotationX(0);
             confetti.stop();
             if(animate&&panel.getVisibility()==View.VISIBLE){
                 panel.animate().translationY(rise).alpha(0).setDuration(130)

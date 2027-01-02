@@ -5,55 +5,9 @@ import struct
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-import zlib
 from pathlib import Path
 
-def adb(*args):
-    return subprocess.check_output(["adb", "-e", *args], text=True).strip()
-
-def shell(*args):
-    return adb("shell", *args)
-
-def screen():
-    result=shell("uiautomator", "dump", "/sdcard/ui.xml")
-    if "error:" in result.lower():
-        raise ET.ParseError("No fresh accessibility tree")
-    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    return [(label, n.get("bounds")) for n in root.iter("node")
-            for label in (n.get("text"),n.get("content-desc")) if label]
-
-def find(phrase, tap=False):
-    nodes=[]
-    for _ in range(5):
-        time.sleep(.45)
-        try:
-            nodes = screen()
-        except ET.ParseError:
-            continue
-        for text, bounds in sorted(nodes,key=lambda pair:pair[0].casefold()!=phrase.casefold()):
-            if phrase.casefold() in text.casefold():
-                print("Found", text,flush=True)
-                if tap:
-                    x,y,r,b = map(int, re.findall(r"\d+",bounds))
-                    shell("input","tap",str((x+r)//2),str((y+b)//2))
-                return
-    print(shell("logcat", "-b", "crash", "-d")[-1500:])
-    capture("failure")
-    raise AssertionError((phrase, nodes))
-
-def tap(label):
-    find(label,True)
-
-def capture_mode(mode, path):
-    # Confirm the highlighted mode is also exposed to accessibility services.
-    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    selected = [n.get("text") for n in root.iter("node")
-                if n.get("text") in ("Backup", "Organize") and n.get("selected") == "true"]
-    assert selected == [mode], selected
-    Path(path).write_bytes(subprocess.check_output(["adb","-e","exec-out","screencap","-p"]))
-
-def capture(name):
-    Path("build/"+name+".png").write_bytes(subprocess.check_output(["adb","-e","exec-out","screencap","-p"]))
+from device import adb, shell, screen, find, tap, capture_mode, capture, png, seed, seed_history, launch
 
 def layout_check():
     nodes = screen()
@@ -67,38 +21,6 @@ def layout_check():
     assert boxes["Undo"][3] <= boxes["Back up 1"][1]
     assert boxes["Backup"][3] < boxes["Undo"][1]
     capture_mode("Backup", "build/review.png")
-
-def png(num):
-    def chunk(tag, data):
-        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
-    if num==4:
-        # One-pixel lines on a 12 MP chart disappear if a thumbnail is stretched.
-        width,height=4096,3072
-        band=(b"\0"+b"\0\0\0\xff\xff\xff"*(width//2))*800
-        edge=(b"\0"+b"\x48\xac\xa1"*width)*1136
-        pixels=edge+band+edge
-    else:
-        width,height=500,600
-        pixels=(b"\0"+bytes([(num*30)%256,160,110])*width)*height
-    head = struct.pack(">IIBBBBB",width,height,8,2,0,0,0)
-    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",head)+chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
-
-def seed(num, name):
-    path="/sdcard/Pictures/"+name+".png"
-    Path("build/temp.png").write_bytes(Path("tests/cove.png").read_bytes() if num==3 else png(num))
-    adb("push","build/temp.png",path)
-    shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+path)
-
-def seed_history():
-    # Tiny silent test clips carry capture dates in the MP4 metadata.
-    for name in ("2018-04.mp4", "2018-05.mp4"):
-        path="/sdcard/Movies/"+name
-        adb("push","tests/"+name,path)
-        shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+path)
-
-def launch():
-    shell("am","start","-W","-n","app.swipeup/.Main")
-    time.sleep(2)
 
 assert shell("getprop","ro.kernel.qemu")=="1"
 shell("mkdir","-p","/sdcard/Pictures/Swipeup","/sdcard/Movies")
@@ -134,7 +56,7 @@ if Path("build/previous/build/Swipeup.apk").exists():
     tap("Undo")
     find("5 left")
     find("0 of 6 photos marked")
-    print("1.9.4 pending mark preserved on upgrade, Undo reversed it",flush=True)
+    print("1.9.5 pending mark preserved on upgrade, Undo reversed it",flush=True)
 shell("input","tap","540","1050")
 find("Pinch or double-tap")
 tap("1:1")
@@ -389,18 +311,33 @@ for i in range(5):
     tap("Mark")
 find("5 of 6 photos marked")
 before=int(next(label.split()[0] for label,_ in screen() if re.fullmatch(r"\d+ left",label)))
+# Enable the real entrance and confetti just for these screenshots.
+shell("settings","put","global","animator_duration_scale","1")
+time.sleep(.4)
 shell("input","swipe","540","1050","95","1050","600")
-time.sleep(.55)
+time.sleep(.63)
 capture("success")
 # Swipe over the banner while it is visible. The next card must be kept.
 shell("input","swipe","355","1475","950","1475","380")
+time.sleep(.3)
+after_swipe=screen()
+assert any("Well done!" in label and "Next goal 21" in label for label,_ in after_swipe),after_swipe
+assert any(label==f"{before-2} left" for label,_ in after_swipe),after_swipe
+assert not any(label=="Continue" for label,_ in after_swipe)
 find("6 of 21 photos marked")
-find(f"{before-2} left")  # Mark followed by Keep
-assert not any(label=="Continue" or "Well done!" in label for label,_ in screen())
 assert all("goal"+str(n)+".png" in shell("ls","/sdcard/Pictures").splitlines() for n in range(8,14))
 print("Swipe through the non-blocking milestone verified before deletion",flush=True)
 tap("Undo")
 find(f"{before-1} left")
+# Preview all three themes against the same photo without awarding points.
+for name in ("Midnight","Pearl","Lagoon"):
+    tap("Settings")
+    tap("Goal banner")
+    tap(name)
+    time.sleep(.43)
+    capture(name.lower())
+    find("6 of 21 photos marked")
+shell("settings","put","global","animator_duration_scale","0")
 tap("Undo")
 find("5 of 21 photos marked")
 tap("Mark")
@@ -442,7 +379,7 @@ ul,ut,ur,_=bounds_of("Undo")
 assert abs((left+right)-(ul+ur))<=4 and bottom<ut, nodes
 assert left>=35 and right<=1045 and 0<bottom-top<200, nodes
 print("Centered single-line goal above Undo at 320dp",flush=True)
-time.sleep(4)
+time.sleep(5.8)
 assert not any("Well done!" in label for label,_ in screen())
 find(f"21 of {target} photos marked")
 shell("am","force-stop","app.swipeup")

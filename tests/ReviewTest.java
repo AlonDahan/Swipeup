@@ -22,7 +22,7 @@ public class ReviewTest {
         check(Review.adjacent(months,"2018-04",false)==null);
         check(Review.nextGoal(Review.FIRST_GOAL,null)==21);
         for(int[] band:new int[][]{{21,6,15,0},{149,6,15,0},{150,15,30,1},{299,15,30,1},
-                {300,30,50,2},{499,30,50,2},{500,30,50,3},{2000,30,50,3}}){
+                {300,30,50,2},{450,30,50,2}}){
             check(Review.tier(band[0])==band[3]);
             for(int value=band[1];value<=band[2];value++){
                 final int step=value;
@@ -36,7 +36,13 @@ public class ReviewTest {
                 check(Review.nextGoal(band[0],rng)==band[0]+step);
             }
         }
-        check(Review.nextGoal(Integer.MAX_VALUE-1,new java.util.Random())==Integer.MAX_VALUE);
+        check(Review.nextGoal(499,new java.util.Random())==500);
+        check(Review.nextGoal(500,new java.util.Random())==500);
+        check(Review.tier(499)==2 && Review.tier(500)==3);
+        check(Review.canMark(499,Review.NEW));
+        check(!Review.canMark(500,Review.NEW));
+        check(!Review.canMark(550,Review.RIGHT));
+        check(Review.canMark(500,Review.LEFT));
         check(Review.markDelta(true,false,Review.NEW,Review.LEFT)==1);
         check(Review.markDelta(true,false,Review.LEFT,Review.LEFT)==0);
         check(Review.markDelta(true,false,Review.LEFT,Review.NEW)==-1);

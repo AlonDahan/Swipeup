@@ -53,6 +53,9 @@ public class Main extends Activity {
     Filter filter=Filter.ALL;
     String returnMonth="";
     boolean cloudNotice,sessionStarted,offeredRecovery;
+    // The delete limit applies across months, filters and media types.
+    final List<Library> deletions=new ArrayList<>();
+    boolean atLimit(){return deletions.size()>=Review.LIMIT;}
     int pendingCount,unseen;
     final NavigableSet<String> unfinished=new TreeSet<>();
     final List<Library> missing=new ArrayList<>();
@@ -198,7 +201,6 @@ public class Main extends Activity {
                 if(down==null||previewing||multiTouch||now.getPointerCount()!=1)return false;
                 float shift=now.getRawX()-downX;
                 if(!dragging && Math.abs(shift)<Math.abs(now.getRawY()-down.getRawY()))return false;
-                if(!dragging)goalNotice.hide(true);
                 dragging=true;
                 deck.getParent().requestDisallowInterceptTouchEvent(true);
                 // The stationary deck receives touch events. The opaque front card follows
@@ -206,6 +208,11 @@ public class Main extends Activity {
                 card.setTranslationX(shift);
                 card.setTranslationY(now.getRawY()-downY);
                 boolean commit=Review.release(shift,deck.getWidth(),true)!=Review.NEW;
+                if(commit&&shift<0&&organize&&atLimit()){
+                    status.setTextColor(RED);
+                    showStatus("500 item limit · Review deletion or undo");
+                    return true;
+                }
                 status.setTextColor(commit?(shift>0?GREEN:RED):GRAY);
                 showStatus(commit?"Release to "+(shift>0?(organize?"keep":"approve"):(organize?"mark for deletion":"skip"))
                                      :"Release to cancel  ·  Drag farther to decide");
@@ -283,7 +290,7 @@ public class Main extends Activity {
                 "Media management · "+state,
                 "Delete originals after Copy · "+(cleanupEnabled()?"On":"Off"),
                 "New since last visit","Local copies & Google Photos","Last operation",
-                "Transfer decisions","Check for updates"},(dialog,i)->{
+                "Goal banner · "+goalNotice.styleName(),"Transfer decisions","Check for updates"},(dialog,i)->{
                 if(i==0)access();
                 else if(i==1)reminder();
                 else if(i==2){index=null;refresh();}
@@ -292,7 +299,8 @@ public class Main extends Activity {
                 else if(i==5){if(unseen>0)filter(Filter.NEW);else notice("No new unreviewed files in this mode.");}
                 else if(i==6)copies();
                 else if(i==7)operation();
-                else if(i==8)transfer();
+                else if(i==8)goalNotice.chooseStyle();
+                else if(i==9)transfer();
                 else openLink("https://github.com/AlonDahan/Swipeup/releases/latest");
             }).show();
     }
@@ -423,7 +431,7 @@ public class Main extends Activity {
     void rebuild(){
         months.clear();byKey.clear();open.clear();pending.clear();unfinished.clear();
         missing.clear();conflicts.clear();
-        pendingCount=0;unseen=0;
+        pendingCount=0;unseen=0;deletions.clear();
         // The catalog is newest first. Reverse traversal also changes the order
         // within each month, without mutating the shared scan or past decisions.
         boolean oldest=prefs.getBoolean(Review.key("oldestFirst",organize),false);
@@ -431,6 +439,7 @@ public class Main extends Activity {
             Library x=all.get(oldest?all.size()-1-i:i);
             byKey.put(x.key,x);
             if(x.missing)missing.add(x);
+            if(prefs.getInt(Review.key(x.key,true),0)==Review.LEFT)deletions.add(x);
             if(History.conflict(prefs,x.key))conflicts.add(x);
             if(!eligible(x))continue;
             int value=decision(x);
@@ -535,12 +544,14 @@ public class Main extends Activity {
         submit.setEnabled(here>0);
         submit.setAlpha(here==0?.55f:1);
         TextView scope=findViewById(R.id.scope);
-        scope.setVisibility(pendingCount>here?View.VISIBLE:View.GONE);
+        boolean full=organize&&atLimit();
+        scope.setVisibility(full||pendingCount>here?View.VISIBLE:View.GONE);
         scope.setText((pendingCount-here)+" in other months   ·   Review all "+pendingCount);
+        if(full)scope.setText("Limit reached  ·  Review all "+deletions.size());
         scope.setOnClickListener(v->confirm(true));
         shortcuts();
         ((View)undo.getParent()).setAlpha(stack.isEmpty()?.5f:1f);
-        ((View)skip.getParent()).setAlpha(current==null?.4f:1f);
+        ((View)skip.getParent()).setAlpha(current==null||full?.4f:1f);
         ((View)approve.getParent()).setAlpha(current==null?.4f:1f);
         photo.setImageDrawable(null);
         behind.setImageDrawable(null);
@@ -551,7 +562,8 @@ public class Main extends Activity {
             showStatus(filter!=Filter.ALL?"Return to all months above":total>0?"Choose another month above":all.isEmpty()?"Check media access in Settings":"No new files outside Swipeup");
             return;
         }
-        deck.setContentDescription((current.video?"Video":"Photo")+", "+description(current)+". Tap to preview, swipe left to "+(organize?"mark for deletion":"skip")+" or right to "+(organize?"keep":"approve"));
+        if(full)deck.setContentDescription("500 item limit reached. Tap to preview or swipe right to keep.");
+        else deck.setContentDescription((current.video?"Video":"Photo")+", "+description(current)+". Tap to preview, swipe left to "+(organize?"mark for deletion":"skip")+" or right to "+(organize?"keep":"approve"));
         label.setText(description(current));
         showStatus("");
         loadCards();
@@ -687,8 +699,16 @@ public class Main extends Activity {
         if(moving||busy||dragging||current==null)return;
         chooseItem(current,choice);
     }
+    private boolean allowMark(Library item){
+        if(Review.canMark(deletions.size(),prefs.getInt(Review.key(item.key,true),Review.NEW)))return true;
+        card.animate().translationX(0).translationY(0).rotation(0).setDuration(150);
+        showStatus("");
+        if(organize)goalNotice.showLimit();
+        else notice("500 item limit. Review deletion in Organize first.");
+        return false;
+    }
     void chooseItem(Library item,int choice){
-        goalNotice.hide(true);
+        if(organize&&choice==Review.LEFT&&!allowMark(item))return;
         if(choice==Review.pending(organize)&&prefs.getInt(Review.key(item.key,!organize),0)==Review.pending(!organize)){
             card.animate().translationX(0).translationY(0).setDuration(150);
             showStatus("");resolve(item);return;
@@ -701,13 +721,15 @@ public class Main extends Activity {
         int delta=Goals.markDelta(prefs,edit,item,organize,decision(item),choice);
         Goals.adjust(prefs,edit,delta);
         edit.apply();
-        if(delta!=0)Goals.update(this);
+        if(organize&&choice==Review.LEFT)deletions.add(item);
+        if(delta!=0||organize&&atLimit())Goals.update(this);
         if(left(item.month)==0)unfinished.remove(item.month);
         if(fresh.contains(item.key))unseen--;
         if(choice==Review.pending(organize)){
             pending.computeIfAbsent(item.month,k->new ArrayList<>()).add(item);
             pendingCount++;
         }
+        if(organize&&choice==Review.LEFT&&atLimit())goalNotice.showLimit();
         if(previewing||item!=current||!resumed){finishChoice(item.month);return;}
         moving=true;
         int dir=choice==Review.RIGHT?1:-1;
@@ -722,6 +744,8 @@ public class Main extends Activity {
             .setPositiveButton("Back up instead",(d,i)->resolveAs(item,false)).show();
     }
     void resolveAs(Library item,boolean delete){
+        if(delete&&!allowMark(item))return;
+        boolean wasFull=atLimit();
         boolean last=item.month.equals(month)&&left(month)==1&&decision(item)==Review.NEW;
         clearAdvance();
         SharedPreferences.Editor edit=prefs.edit();
@@ -732,6 +756,10 @@ public class Main extends Activity {
         Goals.adjust(prefs,edit,Goals.markDelta(prefs,edit,item,true,prefs.getInt(key,Review.NEW),choice));
         edit.putInt(key,choice).putInt(item.key,choice).apply();
         rebuild();
+        if(!wasFull&&atLimit()){
+            if(organize)goalNotice.showLimit();
+            else notice("500 item limit reached. Review deletion in Organize.");
+        }
         Goals.celebrate(this);
         if(last)finishChoice(item.month);
     }
@@ -753,6 +781,10 @@ public class Main extends Activity {
     void confirm(boolean allMonths){
         if(busy||moving||dragging)return;
         goalNotice.hide(false);
+        if(allMonths&&organize&&atLimit()){
+            review(deletions,"All months · All filters",null);
+            return;
+        }
         List<Library> chosen=new ArrayList<>();
         if(allMonths)for(List<Library> items:pending.values())chosen.addAll(items);
         else chosen.addAll(pending.getOrDefault(month,Collections.emptyList()));

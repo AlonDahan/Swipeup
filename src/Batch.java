@@ -21,7 +21,7 @@ final class Batch {
     final SharedPreferences prefs;
     final Journal journal;
     static final int REQUEST=104;
-    static final int LIMIT=500;
+    static final int LIMIT=Review.LIMIT;
     private int index, done, existing, failed;
     private boolean retry;
     private Library.Catalog catalog;

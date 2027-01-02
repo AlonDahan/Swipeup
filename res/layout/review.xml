@@ -83,15 +83,19 @@
             android:singleLine="false" android:maxLines="3" android:elevation="4dp"
             android:accessibilityLiveRegion="polite" android:visibility="gone"/>
         <!-- A passive overlay. The underlying deck still owns all gestures. -->
+        <app.swipeup.Confetti android:id="@+id/confetti" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:importantForAccessibility="no"
+            android:elevation="3dp"/>
         <TextView android:id="@+id/goalNotice" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal"
             android:layout_marginHorizontal="12dp" android:layout_marginBottom="107dp"
             android:visibility="gone" android:elevation="4dp" android:background="@drawable/aqua"
-            android:paddingHorizontal="20dp" android:paddingVertical="12dp"
+            android:paddingHorizontal="16dp" android:paddingVertical="12dp"
             android:gravity="center" android:textColor="@color/navy" android:maxLines="1"
-            android:includeFontPadding="false" android:textSize="16sp"
+            android:drawablePadding="8dp" android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false" android:textSize="19sp"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11dp"
-            android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1px"
+            android:autoSizeMaxTextSize="19sp" android:autoSizeStepGranularity="1px"
             android:accessibilityLiveRegion="polite"/>
     </FrameLayout>
     <LinearLayout android:id="@+id/actions" android:layout_width="match_parent"

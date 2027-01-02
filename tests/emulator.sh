@@ -32,4 +32,4 @@ done
 initial=build/Swipeup.apk
 if test -f build/previous/build/Swipeup.apk; then initial=build/previous/build/Swipeup.apk; fi
 adb -e install -g "$initial"
-python3 tests/emulator.py
+python3 "tests/${1:-emulator}.py"

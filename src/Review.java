@@ -4,7 +4,10 @@ import java.util.*;
 /** Persisted backup values are compatible with the original Swipeup builds. */
 final class Review {
     static final int NEW=0, LEFT=1, RIGHT=2, EXPORTED=3;
-    static final int FIRST_GOAL=6;
+    static final int FIRST_GOAL=6, LIMIT=500;
+    static boolean canMark(int pending,int before){
+        return pending<LIMIT || before==LEFT;
+    }
     static int tier(int count){
         return count>=500?3:count>=300?2:count>=150?1:0;
     }
@@ -15,7 +18,7 @@ final class Review {
         else if(reached<150)step=6+random.nextInt(10);
         else if(reached<300)step=15+random.nextInt(16);
         else step=30+random.nextInt(21);
-        return (int)Math.min(Integer.MAX_VALUE,(long)reached+step);
+        return (int)Math.min(LIMIT,(long)reached+step);
     }
     // Credit a committed Organize mark, and reverse it if the choice changes.
     static int markDelta(boolean organize,boolean video,int before,int after){

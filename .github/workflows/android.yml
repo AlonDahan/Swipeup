@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [emulator, limit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -17,17 +21,20 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - run: bash build.sh
       - uses: actions/upload-artifact@v6
+        if: matrix.suite == 'emulator'
         with:
           name: Swipeup-test
           path: build/Swipeup.apk
           if-no-files-found: error
-      - name: Get the 1.9.4 upgrade fixture
+      - name: Get the 1.9.5 upgrade fixture
+        if: matrix.suite == 'emulator'
         uses: actions/checkout@v6
         with:
-          ref: e8a6cf30590caf7556be5a979fb73e5b535c0599
+          ref: 5852ad14929027aad0b5b48c444d908b53adbb9e
           path: build/previous
           persist-credentials: false
       - name: Build the previous package using this run's test identity
+        if: matrix.suite == 'emulator'
         run: |
           mkdir -p build/previous/build
           cp build/debug.p12 build/previous/build/
@@ -35,18 +42,23 @@ jobs:
           bash build.sh
       - name: Exercise review on a fresh Android 14 emulator
         timeout-minutes: 20
-        run: bash tests/emulator.sh
+        run: bash tests/emulator.sh ${{ matrix.suite }}
       - name: Save both review modes from the test emulator
         if: always() && hashFiles('build/*.png') != ''
         uses: actions/upload-artifact@v6
         with:
-          name: Review-screen
+          name: ${{ matrix.suite == 'emulator' && 'Review-screen' || 'Limit-screen' }}
           path: |
             build/review.png
             build/organize.png
             build/compare.png
             build/calendar.png
             build/success.png
+            build/lagoon.png
+            build/midnight.png
+            build/pearl.png
+            build/limit.png
+            build/full-review.png
             build/second-goal.png
             build/reset.png
             build/android-delete.png

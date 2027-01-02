@@ -19,9 +19,9 @@ Each new session opens in **Organize**. **Backup** remembers its own progress an
 
 ## Deletion
 
-The small trophy in **Organize** tracks photo marks across months and restarts. Each completed left swipe or **Mark** counts immediately. At a milestone a gradient banner centered above **Undo** shows **Well done!** and the next target on one line. It disappears on its own or on your next swipe. Undo and keeping a marked photo reduce the count without rerolling the target. Videos and Backup decisions do not count.
+The small trophy in **Organize** tracks photo marks across months and restarts until you finish a deletion. A successful **Review deletion → Delete** starts a fresh round at **0 / 6** with the bronze trophy. Existing Keep decisions and pending marks outside the batch stay in place. Canceling, an incomplete batch, or cleaning up after Copy never starts a new round. Each completed left swipe or **Mark** counts immediately. At a milestone a gradient banner centered above **Undo** shows **Well done!** and the next target on one line. It disappears on its own or on your next swipe. Undo and keeping a photo marked in the current round reduce the count without rerolling the target. Videos and Backup decisions do not count.
 
-Targets start at 6 and 21. The next increment is drawn once at each milestone. Bronze uses 6–15 below 150 marks, silver uses 15–30 from 150, gold uses 30–50 from 300, and crystal keeps 30–50 from 500. Existing targets remain in place until reached.
+Targets start at 6 and 21. The next increment is drawn once at each milestone. Bronze uses 6–15 below 150 marks, silver uses 15–30 from 150, gold uses 30–50 from 300, and crystal keeps 30–50 from 500. The target stays in place until reached or the round ends.
 
 **Review deletion** shows the count and size of the selected files. Tap a thumbnail for a preview, uncheck to keep, or go back to leave all marks pending. **Delete permanently removes the selected local files.** Tapping it submits the selection directly to Android. The system can skip its prompt if media management permission is granted. There is no second app confirmation or Trash option in Organize. The optional cleanup after a verified backup copy remains separate and uses Android Trash on Android 11+.
 

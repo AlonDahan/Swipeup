@@ -56,7 +56,7 @@ if Path("build/previous/build/Swipeup.apk").exists():
     tap("Undo")
     find("5 left")
     find("0 of 6 photos marked")
-    print("1.9.5 pending mark preserved on upgrade, Undo reversed it",flush=True)
+    print("1.9.6 pending mark preserved on upgrade, Undo reversed it",flush=True)
 shell("input","tap","540","1050")
 find("Pinch or double-tap")
 tap("1:1")
@@ -321,7 +321,8 @@ capture("success")
 shell("input","swipe","355","1475","950","1475","380")
 time.sleep(.3)
 after_swipe=screen()
-assert any("Well done!" in label and "Next goal 21" in label for label,_ in after_swipe),after_swipe
+faces=[label for label,_ in after_swipe if "Well done!" in label or "Next goal" in label]
+assert faces in (["Well done!"],["Next goal 21"]),after_swipe
 assert any(label==f"{before-2} left" for label,_ in after_swipe),after_swipe
 assert not any(label=="Continue" for label,_ in after_swipe)
 find("6 of 21 photos marked")
@@ -334,8 +335,9 @@ for name in ("Midnight","Pearl","Lagoon"):
     tap("Settings")
     tap("Goal banner")
     tap(name)
-    time.sleep(.43)
+    time.sleep(.86)
     capture(name.lower())
+    find("Next goal 21")
     find("6 of 21 photos marked")
 shell("settings","put","global","animator_duration_scale","0")
 tap("Undo")
@@ -365,22 +367,30 @@ launch()
 find("6 of 21 photos marked")
 for i in range(15):
     tap("Mark")
-time.sleep(.55)
+# The reduced-motion path must still show both faces one at a time.
+start=time.monotonic()
+front=screen()
+assert any(label=="Well done!" for label,_ in front),front
+assert not any("Next goal" in label for label,_ in front),front
 capture("second-goal")
+time.sleep(max(0,2.9-(time.monotonic()-start)))
 nodes=screen()
+capture("next-goal")
+assert not any("Well done!" in label for label,_ in nodes),nodes
 print("Goal banner",nodes,flush=True)
 target=next(int(re.search(r"21 of (\d+) photos marked",label)[1]) for label,_ in nodes if "21 of " in label and "photos marked" in label)
 assert 27<=target<=36,target
 def bounds_of(text):
     bounds=next(bounds for label,bounds in nodes if label==text)
     return list(map(int,re.findall(r"\d+",bounds)))
-left,top,right,bottom=bounds_of(f"Well done!  ·  Next goal {target}")
+left,top,right,bottom=bounds_of(f"Next goal {target}")
+assert next(b for label,b in front if label=="Well done!")==next(b for label,b in nodes if label==f"Next goal {target}")
 ul,ut,ur,_=bounds_of("Undo")
 assert abs((left+right)-(ul+ur))<=4 and bottom<ut, nodes
 assert left>=35 and right<=1045 and 0<bottom-top<200, nodes
 print("Centered single-line goal above Undo at 320dp",flush=True)
-time.sleep(5.8)
-assert not any("Well done!" in label for label,_ in screen())
+time.sleep(2.8)
+assert not any("Well done!" in label or "Next goal" in label for label,_ in screen())
 find(f"21 of {target} photos marked")
 shell("am","force-stop","app.swipeup")
 shell("wm","density","reset")

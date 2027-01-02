@@ -20,8 +20,9 @@ bounds=next(bounds for label,bounds in screen() if label=="Mark")
 x,y,r,b=map(int,re.findall(r"\d+",bounds))
 shell("settings","put","global","animator_duration_scale","1")
 # Record the actual sixth mark on the synthetic library only.
-path="/sdcard/flip.mp4"
-recorder=subprocess.Popen(["adb","-e","shell","screenrecord","--size","720x1440",
+# Keep the recording outside MediaStore so it never joins the review queue.
+path="/data/local/tmp/flip.mp4"
+recorder=subprocess.Popen(["adb","-e","shell","screenrecord","--size","540x1080",
                            "--bit-rate","6000000","--time-limit","9",path])
 time.sleep(1.25)
 shell("input","tap",str((x+r)//2),str((y+b)//2))

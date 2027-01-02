@@ -97,7 +97,7 @@ final class Goals {
             cup.setColorFilter(new int[]{0xffb35a21,0xff546d88,0xff9b6a00,0xff7143d1}[tier]);
         }
         TextView label=s.findViewById(R.id.goalCount);
-        label.setText(count+" / "+target);
+        label.setText(count+(target>=100?"/":" / ")+target);
         s.findViewById(R.id.goal).setContentDescription(full?"Top score · 500 of 500 items marked":"Photo goals · "+count+" of "+target+" photos marked");
         ProgressBar bar=s.findViewById(R.id.goalBar);
         bar.setMax(target);

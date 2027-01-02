@@ -12,10 +12,10 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 import java.util.*;
 
-/** Local, cumulative Organize goals, independent of the active month. */
+/** Organize goals span months until the next completed deletion batch. */
 final class Goals {
     private static final String PHOTOS="goals.photos",TARGET="goals.target",
-        REACHED="goals.reached",WINS="goals.wins";
+        REACHED="goals.reached",WINS="goals.wins",ROUND="goals.round",MARK="goals.mark:";
     private static final Random random=new Random();
 
     // Earlier releases only credited completed removals. Their pending photo
@@ -33,6 +33,31 @@ final class Goals {
         if(prefs.getInt(TARGET,0)==20&&prefs.getInt(PHOTOS,0)<20)edit.putInt(TARGET,21);
         adjust(prefs,edit,pending);
         edit.apply();
+    }
+
+    // A different month or a batch over the limit can still contain older marks.
+    // Undoing one of those should never subtract from the new round. Pre-upgrade
+    // marks belong to round zero, so they need no migration or library scan.
+    static int markDelta(SharedPreferences prefs,SharedPreferences.Editor edit,Library item,
+                         boolean organize,int before,int after){
+        int delta=Review.markDelta(organize,item.video,before,after);
+        if(delta==0)return 0;
+        long round=prefs.getLong(ROUND,0);
+        String key=MARK+item.key;
+        if(delta>0)edit.putLong(key,round);
+        else{
+            edit.remove(key);
+            if(prefs.getLong(key,0)!=round)return 0;
+        }
+        return delta;
+    }
+
+    static void deleted(SharedPreferences prefs,SharedPreferences.Editor edit,String key,boolean completed){
+        edit.remove(MARK+key);
+        if(completed){
+            edit.putLong(ROUND,prefs.getLong(ROUND,0)+1)
+                .remove(PHOTOS).remove(TARGET).remove(REACHED).remove(WINS);
+        }
     }
 
     // Apply once per editor, in the same transaction as the review decisions.

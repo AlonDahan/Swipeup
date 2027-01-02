@@ -130,7 +130,7 @@ final class Selection {
             int delta=0;
             for(Library item:items)if(!selected.contains(item)){
                 String key=Review.key(item.key,true);
-                delta+=Review.markDelta(true,item.video,s.prefs.getInt(key,Review.NEW),Review.RIGHT);
+                delta+=Goals.markDelta(s.prefs,edit,item,true,s.prefs.getInt(key,Review.NEW),Review.RIGHT);
                 edit.putInt(key,Review.RIGHT);
                 history=Review.forget(history,item.key);
             }

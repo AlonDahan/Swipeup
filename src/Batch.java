@@ -93,7 +93,7 @@ final class Batch {
         Main.io.execute(()->{
             if(Library.MODERN && removing()){
                 // The system completes the approved operation before returning.
-                for(Library x:selection)record(x);
+                for(Library x:selection){done++;record(x);}
                 finish(selection.size()+(action==Action.PERMANENT?" permanently deleted":" moved to Trash"));
             }else run();
         });
@@ -105,8 +105,10 @@ final class Batch {
         History.remove(prefs,editor,deleting,x.key);
         if(action==Action.MOVE||deleting)History.remove(prefs,editor,!deleting,x.key);
         if(deleting){
-            // Retire the pending choice without changing the mark already earned.
             editor.remove(Review.key(x.key,true));
+            // Commit the reset with the last successful Organize removal. Android
+            // 10 can stop mid-batch, and cleanup after Copy is a separate action.
+            if(action==Action.PERMANENT)Goals.deleted(prefs,editor,x.key,done==selection.size());
         }else{
             editor.putInt(x.key,Review.EXPORTED);
         }

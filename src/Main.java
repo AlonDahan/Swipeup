@@ -696,9 +696,9 @@ public class Main extends Activity {
         if(open.get(item.month)==null||!open.get(item.month).remove(item))return;
         clearAdvance();
         stack=Review.push(stack,item.key);
-        int delta=Review.markDelta(organize,item.video,decision(item),choice);
         SharedPreferences.Editor edit=prefs.edit().putInt(Review.key(item.key,organize),choice)
             .putString(Review.last(organize),stack);
+        int delta=Goals.markDelta(prefs,edit,item,organize,decision(item),choice);
         Goals.adjust(prefs,edit,delta);
         edit.apply();
         if(delta!=0)Goals.update(this);
@@ -729,7 +729,7 @@ public class Main extends Activity {
         History.save(edit,delete,Review.push(History.get(prefs,delete),item.key));
         String key=Review.key(item.key,true);
         int choice=delete?Review.LEFT:Review.RIGHT;
-        Goals.adjust(prefs,edit,Review.markDelta(true,item.video,prefs.getInt(key,Review.NEW),choice));
+        Goals.adjust(prefs,edit,Goals.markDelta(prefs,edit,item,true,prefs.getInt(key,Review.NEW),choice));
         edit.putInt(key,choice).putInt(item.key,choice).apply();
         rebuild();
         Goals.celebrate(this);
@@ -743,7 +743,7 @@ public class Main extends Activity {
             if(x==null||!eligible(x)||decision(x)==Review.NEW||decision(x)==Review.EXPORTED)continue;
             stack=Review.forget(stack,key);
             SharedPreferences.Editor edit=prefs.edit().remove(Review.key(key,organize));
-            Goals.adjust(prefs,edit,Review.markDelta(organize,x.video,decision(x),Review.NEW));
+            Goals.adjust(prefs,edit,Goals.markDelta(prefs,edit,x,organize,decision(x),Review.NEW));
             History.save(edit,organize,stack);edit.apply();
             if(!months.getOrDefault(x.month,Collections.emptyList()).contains(x))filter=Filter.ALL;
             clearAdvance();month=x.month;rebuild();return;

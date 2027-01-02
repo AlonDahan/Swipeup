@@ -9,7 +9,8 @@
         <TextView style="@style/Bold" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="match_parent" android:paddingLeft="12dp" android:gravity="center_vertical"
             android:textSize="28sp" android:fontFamily="sans-serif-black" android:letterSpacing="-0.035"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="15sp"
+            android:singleLine="false" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13dp"
             android:autoSizeMaxTextSize="28sp" android:text="Swipeup"/>
         <LinearLayout android:id="@+id/goal" android:layout_width="110dp" android:layout_height="48dp"
             android:gravity="center_vertical" android:paddingHorizontal="8dp"
@@ -21,7 +22,8 @@
                 android:layout_marginLeft="5dp">
                 <TextView android:id="@+id/goalCount" style="@style/Bold" android:layout_width="match_parent"
                     android:layout_height="20dp" android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="15sp"/>
+                    android:singleLine="false" android:maxLines="1"
+                    android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="15sp"/>
                 <ProgressBar android:id="@+id/goalBar" style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="3dp"
                     android:indeterminateOnly="false" android:progressDrawable="@drawable/progress"/>

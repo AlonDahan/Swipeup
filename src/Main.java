@@ -729,12 +729,16 @@ public class Main extends Activity {
             pending.computeIfAbsent(item.month,k->new ArrayList<>()).add(item);
             pendingCount++;
         }
-        if(organize&&choice==Review.LEFT&&atLimit())goalNotice.showLimit();
-        if(previewing||item!=current||!resumed){finishChoice(item.month);return;}
+        boolean reachedLimit=organize&&choice==Review.LEFT&&atLimit();
+        Runnable finish=()->{
+            finishChoice(item.month);
+            if(reachedLimit&&resumed&&organize&&atLimit())goalNotice.showLimit();
+        };
+        if(previewing||item!=current||!resumed){finish.run();return;}
         moving=true;
         int dir=choice==Review.RIGHT?1:-1;
         card.animate().rotation(dir*8).translationX(dir*card.getWidth()*1.2f)
-            .setDuration(180).withEndAction(()->finishChoice(item.month));
+            .setDuration(180).withEndAction(finish);
     }
     void resolve(Library item){
         new AlertDialog.Builder(this).setTitle("Conflicting choices")
